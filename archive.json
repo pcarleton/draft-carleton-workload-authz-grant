@@ -1,6 +1,6 @@
 {
   "magic": "E!vIA5L86J2I",
-  "timestamp": "2026-11-03T05:51:01.452472+00:00",
+  "timestamp": "2026-11-15T05:30:28.302397+00:00",
   "repo": "pcarleton/draft-carleton-workload-authz-grant",
   "labels": [
     {
@@ -371,9 +371,17 @@
       "labels": [],
       "body": "There is a proof-of-possession item in the docs Open Issues. In my mind, the scope is for workloads that can run code in the environment where their grant lands, such as coding agents with a shell.\n\nIn that setting, the agent's own runtime presents a leak. Code the model runs can read access tokens etc and use them in unintend ways - including worse case scenarios such as sending it to a malicous third party. A WAG within the agents reach is just as exposed. Short lifetimes and jti replay checks limit how long a leaked copy works, but they don't stop the leak.\n\nFor me, a primary concern isn't the agent being driven to use access it was explicitly granted, it's the grant or token being used from a different origin.\n\nI imagine the access token matters more than the grant. A grant is redeemed once, but the access token is reused until it expires.\n\nTwo paths could resolve it:\n1. Bind both to a key the instance holds. The grant names the instance's public key (cnf). The authorization server requires a DPoP proof signed with the matching private key, and issues a DPoP-bound token. A copied grant or token is useless without the key. request-shapes.html already notes this fix for stolen assertions. The cost is that resource servers must validate DPoP.\n2. Keep both out of the runtime. A gateway outside the runtime presents the grant, holds the token and makes the calls for the agent, and resource servers don't change. The draft currently says the Agent presents the grant; allowing a presenter acting for the Agent would cover this case.",
       "createdAt": "2026-10-12T14:57:55Z",
-      "updatedAt": "2026-10-12T14:57:55Z",
+      "updatedAt": "2026-11-13T08:00:49Z",
       "closedAt": null,
-      "comments": []
+      "comments": [
+        {
+          "author": "figitaki",
+          "authorAssociation": "NONE",
+          "body": "Following up against WAG -02 with implementer feedback from a key-bound-grant prototype.\n\nThe useful distinction is binding the *grant* at redemption, as well as binding the resulting access token. Adding DPoP only to the access token still lets someone who steals a bearer WAG redeem it using a different proof key.\n\nI suggest an optional key-bound profile with these properties:\n\n1. The WIP puts the instance key's RFC 7638 thumbprint in `cnf.jkt`. The AS verifies the WIP signature using the matched registration's configured key source, then verifies a token-endpoint DPoP proof whose key matches that thumbprint. The proof key must never become an assertion-verification key.\n2. Successful redemption issues a DPoP-bound token with that same thumbprint. The RS enforces the binding and refuses presentation as Bearer.\n3. A WIP registration can require this profile. The requirement belongs to the WIP registration rather than per-Agent client metadata: WAG, and MCP ext-auth #42, intentionally need no client registration per Agent.\n4. The AS advertises support explicitly, through a distinct grant-profile identifier or metadata member. An implementation supporting this profile rejects a malformed or unsupported confirmation method instead of treating it as an unbound grant. A WIP must check support before relying on the binding; adding an unknown claim alone cannot make an existing bearer-only AS enforce it.\n\nReplay needs a separate statement. A nonce that is accepted multiple times within a time window does not by itself reject a captured, otherwise valid token request. For a profile promising rejection of that replay, require proof-`jti` tracking or an atomically consumed single-use nonce. Whether the same WAG may be redeemed again with a *new* valid proof is a separate grant-`jti` policy decision. This is separate from the stateless resource-server nonce discussion in [ext-auth #38](https://github.com/modelcontextprotocol/ext-auth/pull/38).\n\nA compact set of interoperability cases:\n\n| Input | Expected for the proposed key-bound profile |\n| --- | --- |\n| WAG and proof use the same instance key | DPoP-bound token, same thumbprint |\n| Copied WAG, proof from another key | Reject |\n| Key-bound WAG with no proof | Reject |\n| Captured full token request sent again | Reject under the profile's replay policy |\n| Same grant with a new valid proof | Governed separately by grant-reuse policy |\n| WIP registration requires binding, but grant has none | Reject |\n| AS has not advertised the profile | WIP does not rely on it; no silent fallback |\n| Bound token sent as Bearer at the RS | Reject |\n\nA presenter outside the code-executing runtime can hold the grant and token and make requests for the Agent; `sub` still identifies the Agent. A remote or non-exportable signing key alone does not establish this stronger isolation: code allowed to ask for arbitrary signatures can still use that authority. Presenter policy and request authorization remain necessary.\n\nI can offer text for the optional profile. The bearer base flow can remain available; the point is to make the additional guarantee discoverable and testable. This does not prevent misuse of authority by an otherwise authorized Agent.\n\nRelated MCP WIF proposal: https://github.com/modelcontextprotocol/ext-auth/pull/42\n",
+          "createdAt": "2026-11-13T08:00:49Z",
+          "updatedAt": "2026-11-13T08:00:49Z"
+        }
+      ]
     }
   ],
   "pulls": [
@@ -2369,6 +2377,66 @@
           "comments": []
         }
       ]
+    },
+    {
+      "number": 27,
+      "id": "PR_kwDOTlTgBM8AAAABOrQuFQ",
+      "title": "Be more specific about issuer key selection for multi-tenant to avoid mismatched key sources",
+      "url": "https://github.com/pcarleton/draft-carleton-workload-authz-grant/pull/27",
+      "state": "OPEN",
+      "author": "pcarleton",
+      "authorAssociation": "OWNER",
+      "assignees": [],
+      "labels": [],
+      "body": "",
+      "createdAt": "2026-11-12T15:08:11Z",
+      "updatedAt": "2026-11-13T08:01:32Z",
+      "baseRepository": "pcarleton/draft-carleton-workload-authz-grant",
+      "baseRefName": "main",
+      "baseRefOid": "85437ecb4fdb4af1a8558aacdcd90b41c5b8048f",
+      "headRepository": "pcarleton/draft-carleton-workload-authz-grant",
+      "headRefName": "issuer-keys-shared-tenant",
+      "headRefOid": "50ffa925bfb9ec6ef151b34bb129e77606e9c58f",
+      "closedAt": null,
+      "mergedAt": null,
+      "mergedBy": null,
+      "mergeCommit": null,
+      "comments": [
+        {
+          "author": "figitaki",
+          "authorAssociation": "NONE",
+          "body": "The matched-registration key-source rule addresses an important multi-tenant boundary. I'd keep the tenant/subject distinction explicit alongside it: a configured differentiating claim (for example `tenant`) selects the registration; `sub` remains opaque and is interpreted only within that registration. A provider-specific subject path should not become an implicit tenant selector.\n\nSuggested negative vectors for this change:\n- Same `iss`, different registered tenant values and disjoint key sources: a signature from tenant A's source must not verify an assertion selecting tenant B.\n- Missing or wrong differentiating claim: no matching registration.\n- A signing key named only by assertion-supplied `jku`/`jwk`: never trusted for assertion verification.\n- Duplicate matching registrations: refused as ambiguous.\n\nThe explicit key-source selection is useful even when two registrations share an issuer identifier; it should not be replaced by an issuer-wide cache lookup. This is source-review feedback and proposed test coverage, not an independent conformance report.",
+          "createdAt": "2026-11-13T08:01:32Z",
+          "updatedAt": "2026-11-13T08:01:32Z"
+        }
+      ],
+      "reviews": []
+    },
+    {
+      "number": 28,
+      "id": "PR_kwDOTlTgBM8AAAABO3FLxw",
+      "title": "Propose optional key-bound WAG profile with explicit discovery and replay rules",
+      "url": "https://github.com/pcarleton/draft-carleton-workload-authz-grant/pull/28",
+      "state": "OPEN",
+      "author": "figitaki",
+      "authorAssociation": "NONE",
+      "assignees": [],
+      "labels": [],
+      "body": "DPoP on an access token alone leaves a bearer WAG redeemable by someone who copied it. This proposes an optional profile that binds grant redemption and the resulting token to the same instance or presenter key, as input to the editors' text for #20.\n\nThe draft is rebased on current WAG -02. It adds `cnf.jkt` matching, a proposed `wag-dpop` grant-profile discovery value, and a WIP-registration policy requiring binding. A platform checks support before sending a bound grant; an AS implementing the profile rejects unsupported confirmation methods rather than ignoring them. These are proposed semantics and an identifier for discussion, not a registered or adopted profile.\n\nToken-endpoint proof replay is distinct from grant reuse: reject a previously accepted proof through replay state or an atomically consumed nonce, while leaving reuse of a grant with a new proof as a separate policy decision. The text also covers a presenter keeping credentials outside the runtime and explains why non-exportable signing alone does not prevent authorized misuse. Existing -02 issuer-key selection, tenant matching, and permissions examples are preserved.\n\nValidation: checked all internal reference targets and anchor uniqueness; parsed the JSON example values; compared the unchanged issuer-key, multi-tenancy, and permissions-example sections with upstream; checked the diff while preserving the repository's CRLF line endings; verified all four commit signatures. Full kramdown/xml2rfc rendering was not run because those tools are not installed. No new implementation or live conformance result is claimed by this spec PR.\n\nRelated implementer feedback: https://github.com/pcarleton/draft-carleton-workload-authz-grant/issues/20#issuecomment-6847477481\n",
+      "createdAt": "2026-11-13T08:06:35Z",
+      "updatedAt": "2026-11-13T08:06:35Z",
+      "baseRepository": "pcarleton/draft-carleton-workload-authz-grant",
+      "baseRefName": "main",
+      "baseRefOid": "85437ecb4fdb4af1a8558aacdcd90b41c5b8048f",
+      "headRepository": "tkhq/draft-carleton-workload-authz-grant",
+      "headRefName": "carey/key-bound-grants-02",
+      "headRefOid": "239d59fca7bc4a754018646cc1f7d2b3ef95abb8",
+      "closedAt": null,
+      "mergedAt": null,
+      "mergedBy": null,
+      "mergeCommit": null,
+      "comments": [],
+      "reviews": []
     }
   ]
 }
