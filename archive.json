@@ -1,6 +1,6 @@
 {
   "magic": "E!vIA5L86J2I",
-  "timestamp": "2026-11-15T05:30:28.302397+00:00",
+  "timestamp": "2026-11-17T07:07:36.708801+00:00",
   "repo": "pcarleton/draft-carleton-workload-authz-grant",
   "labels": [
     {
@@ -272,7 +272,7 @@
       "labels": [],
       "body": "AS's accept an Agent on its first assertion, this leaves a question of: who in the authorization server's organization answers for an Agent, and how is that established without an administrator?\n\nThe point of the Agent acting as itself is that access survives org changes (the person who set it up leaves, nothing breaks). Tying it to one person brings that fragility back; not tying it to anyone leaves the resource side with a potential gap in terms of audit and compliance.\n\nSome options to consider, although not clear they need to be specified in this document:\n1. Implicit from a Platform claim (e.g. team \u2192 that team's responsible person).\n2. Adoption on first use by any user. No access until a user takes it on. One extra interaction, still self-service; still has the hand-off problem when that user changes teams or leaves.\n3. An owner claim from the Platform. Simple on the wire, but the value is from the Platform's domain and the authorization server likely can't map it to one of its users.\n\nDoes the document need more than the open issue here, and if so, mechanism (2/3) or guidance (1)?",
       "createdAt": "2026-09-11T10:56:06Z",
-      "updatedAt": "2026-10-08T20:42:17Z",
+      "updatedAt": "2026-11-15T16:02:44Z",
       "closedAt": null,
       "comments": [
         {
@@ -288,6 +288,13 @@
           "body": "A fourth option, which splits accountability in two:\n\n1. Who defined the agent answers for its maximum capability: the tools it can call and its permission ceiling. That\u2019s usually a team, not one person. The grant carries a reference to a registration record (issuer, id, version) that names the team. The record can live in an external registry or on the Platform; either way, the AS resolves the reference. Ownership changes by updating the record, not the agent.\n2. Who launched the instance answers for what that run was driven to do. The Platform names the launcher alongside the instance identifier (see #2). This only has to hold for the life of the run.\n\nTo me, that resolves the tension in this issue. Durable access stays tied to a team record that can change hands, and a person is accountable only for the runs they start.",
           "createdAt": "2026-10-08T20:42:17Z",
           "updatedAt": "2026-10-08T20:42:17Z"
+        },
+        {
+          "author": "offek-newcore",
+          "authorAssociation": "NONE",
+          "body": "I would like to suggest a variant of option 3: a creator claim instead of an owner claim.\n\n1. The Platform already knows who created the Agent. In the Permissions Example, \"a member of the team creates an Agent\", so the Platform has this information at creation time (whether the creator is a user or a service), and there is nothing new for it to track\n2. It avoids the fragility issue because it is a point-in-time fact. Ownership changes when people leave or switch teams, but the creator does not. The creator is always the creator.\n\nthe Workload Identity Provider could assert it in the WAG, which gives the Authorization Server context on the Agent (for audit and access reviews) without introducing a claim that changes over time. Like `nickname`, it would be for display and audit only and never an input to authorization. ",
+          "createdAt": "2026-11-15T16:02:44Z",
+          "updatedAt": "2026-11-15T16:02:44Z"
         }
       ]
     },
