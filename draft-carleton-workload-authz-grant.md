@@ -307,6 +307,17 @@ This revision lists the considerations it is aware of; a fuller treatment will f
 * The `nickname` claim is free text set at the Platform: it is not unique, can change, and can imitate another Agent or a person, including with visually similar characters.  It MUST NOT be used in an authorization decision or as an identifier, by the Authorization Server or by any party it passes the nickname to; {{identity-model}} says what identifies an Agent.
 * Error responses ({{errors}}) tell any presenter which Workload Identity Providers an Authorization Server trusts, and `error_uri` hands a link to an unauthenticated presenter.
 
+Replay protection for a WAG limits acceptance of the assertion within the
+scope of the replay check.  It does not, by itself, limit the number of
+resource requests, action executions, or effects associated with the
+resulting access token.  Where proof of possession is used, successful
+proof verification does not, by itself, establish exclusive control of the
+corresponding key or identify the runtime that initiated the signing
+operation.  Records of grant acceptance, token issuance, or proof
+verification do not, by themselves, establish downstream execution.  Such
+conclusions depend on additional controls or evidence appropriate to the
+claim.
+
 # IANA Considerations
 
 ## Media Types {#iana-media-type}
