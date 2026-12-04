@@ -69,6 +69,9 @@ informative:
   IANA.oauth-parameters:
   RFC7523BIS: I-D.ietf-oauth-rfc7523bis
   IDJAG: I-D.ietf-oauth-identity-assertion-authz-grant
+  ACTOR-PROFILE: I-D.mcguinness-oauth-actor-profile
+  ACTOR-BOUND: I-D.nandakumar-oauth-actor-bound-token-exchange
+  DELEGATOR-BOUND: I-D.nandakumar-wimse-delegator-bound-chains
 
 --- abstract
 
@@ -86,8 +89,8 @@ workload's access is determined by the authorization server's own policy,
 which may consult claims the Workload Identity Provider asserts about the
 workload.  This document covers workloads acting on
 their own behalf.  Access on behalf of a user or other principal is out of
-scope, though the grant is intended to compose with delegation mechanisms
-in which the workload is the actor.
+scope, though the grant composes with delegation mechanisms in which the
+workload is the actor, as shown for token exchange.
 
 --- to_be_removed_note_Note_to_Readers
 
@@ -222,6 +225,18 @@ The following is a non-normative example of a JWT header and claims set, as the 
   "scope": "tickets:read comments:write"
 }
 ~~~
+
+## Composition with Delegation {#delegation}
+
+This section is informative.  It shows how the grant composes with token exchange {{RFC8693}} when an Agent acts for a user or other principal.
+
+The Agent, or a party requesting a token for it, sends a token exchange request in which the `subject_token` refers to the principal and the `actor_token` is a Workload Authorization Grant, with `actor_token_type` set to `urn:ietf:params:oauth:token-type:wag` ({{iana-uri}}).  How the subject token is obtained, and its format, are outside this document.
+
+The Authorization Server validates the actor token in the same way as a Workload Authorization Grant presented as a grant.  It matches a Workload Identity Provider registration, verifies the assertion under that registration's keys, and accepts a previously unseen `sub`.  The issued token identifies the Agent as the actor, for example in an `act` claim {{RFC8693, Section 4.1}} whose `sub` is the grant's `sub` and whose `iss` is the grant's `iss`, as {{ACTOR-PROFILE}} describes.
+
+Where the grant is bound to a key held by the Agent instance, the issued token is bound to the same key.  Where the party sending the request is not the Agent, the Agent's consent to that binding needs a proof from the Agent; {{ACTOR-BOUND}} proposes one.
+
+To let a later dispute reach the principal without the Authorization Server keeping who the principal is, the Authorization Server can record the grant's `iss`, `sub`, and `jti` alongside the issuer and identifier of the subject token, which can be a value only that issuer resolves ({{oi}}, Agent ownership).  {{DELEGATOR-BOUND}} proposes the same record for delegation chains signed by agents.
 
 # Workload Identity Provider Registration {#provider-registration}
 
