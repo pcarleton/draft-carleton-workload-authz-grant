@@ -1,6 +1,6 @@
 {
   "magic": "E!vIA5L86J2I",
-  "timestamp": "2026-11-19T06:33:52.285570+00:00",
+  "timestamp": "2026-12-06T06:30:39.598195+00:00",
   "repo": "pcarleton/draft-carleton-workload-authz-grant",
   "labels": [
     {
@@ -272,7 +272,7 @@
       "labels": [],
       "body": "AS's accept an Agent on its first assertion, this leaves a question of: who in the authorization server's organization answers for an Agent, and how is that established without an administrator?\n\nThe point of the Agent acting as itself is that access survives org changes (the person who set it up leaves, nothing breaks). Tying it to one person brings that fragility back; not tying it to anyone leaves the resource side with a potential gap in terms of audit and compliance.\n\nSome options to consider, although not clear they need to be specified in this document:\n1. Implicit from a Platform claim (e.g. team \u2192 that team's responsible person).\n2. Adoption on first use by any user. No access until a user takes it on. One extra interaction, still self-service; still has the hand-off problem when that user changes teams or leaves.\n3. An owner claim from the Platform. Simple on the wire, but the value is from the Platform's domain and the authorization server likely can't map it to one of its users.\n\nDoes the document need more than the open issue here, and if so, mechanism (2/3) or guidance (1)?",
       "createdAt": "2026-09-11T10:56:06Z",
-      "updatedAt": "2026-11-19T02:04:28Z",
+      "updatedAt": "2026-12-04T05:16:19Z",
       "closedAt": null,
       "comments": [
         {
@@ -344,6 +344,13 @@
           "body": "@maxchop thanks for the close read, and you are right on row 7.\n\nSection 3 is plain once it is read on its own terms: the attestation belongs to the credential, a verifier retains it from the first record it sees for that credential, and a record leaving it out is the normal case, not missing evidence. \"Unattested\" reports what this verifier holds right now, and the draft gives a verifier holding none one report whether the attestation was omitted, never sent or unobtainable. Our split of that one report into \"absent\" and \"rejected: unresolvable record\" filed facts about the record that the check never established.\n\nCorrected row 7: the AER-1 outcome that carries the case is \"not checked\", stored for this verification, because the hardware leg was not evaluated from record-carried material; the evaluating material is verifier-retained state keyed by the credential identifier the record does carry. Where the verifier holds the attestation, in the record or retained, row 6 carries the evaluation.\n\nThe mapping comment above is corrected in place, with the correction dated at the end of it. The rest of the table stands as published.\n\nCheers",
           "createdAt": "2026-11-19T02:04:28Z",
           "updatedAt": "2026-11-19T02:04:28Z"
+        },
+        {
+          "author": "suhasHere",
+          "authorAssociation": "NONE",
+          "body": "Two cases seem to need different answers.\n\nWhen the Agent acts on its own behalf, I agree with @jtrochet-openai and @getglad that accountability is a policy matter. It sits with the issuer the administrator chose to trust, or with a team-level record that can change hands, rather than in the grant.\n\nWhen a person is behind the run, the Agent acts on their behalf, and #30  proposes text for that composition. The WAG is the actor token in a token exchange, and the subject token comes from the principal's own issuer. The AS can then record the grant's iss, sub and jti beside the subject token's issuer and reference. That record is not the Platform's word about its own agent (@maxchop's point), and the reference can be a value only that issuer resolves, so the AS need not keep who the person is.\n\nSo, for this document, guidance for the first case and a pointer to the delegation composition for the second may be enough.\n",
+          "createdAt": "2026-12-04T05:14:38Z",
+          "updatedAt": "2026-12-04T05:16:19Z"
         }
       ]
     },
@@ -438,6 +445,22 @@
           "updatedAt": "2026-11-13T08:00:49Z"
         }
       ]
+    },
+    {
+      "number": 29,
+      "id": "I_kwDOTlTgBM8AAAABlG0ZQQ",
+      "title": "Composition with delegation (on behalf of",
+      "url": "https://github.com/pcarleton/draft-carleton-workload-authz-grant/issues/29",
+      "state": "OPEN",
+      "author": "suhasHere",
+      "authorAssociation": "NONE",
+      "assignees": [],
+      "labels": [],
+      "body": "The abstract says the grant \"is intended to compose with delegation mechanisms in which the workload is the actor\", and several replies to the call for adoption asked to see that composition (Flemming, Francesco, Marc and myself).\n\nWe need something in the draft along the following lines, The composition where the WAG is the actor_token in a token exchange (RFC 8693), and the subject_token refers to the principal the workload acts for.\n\nIt needs to address , AS validation of WAG, issued token's binding to the actor's key and what AS records needs to be conserver in the case of resolving later disputes , for example\n",
+      "createdAt": "2026-12-04T05:02:10Z",
+      "updatedAt": "2026-12-04T05:06:29Z",
+      "closedAt": null,
+      "comments": []
     }
   ],
   "pulls": [
@@ -2290,7 +2313,7 @@
       "labels": [],
       "body": "Just me being a developer :)",
       "createdAt": "2026-10-26T10:51:20Z",
-      "updatedAt": "2026-10-26T10:51:20Z",
+      "updatedAt": "2026-12-04T22:01:24Z",
       "baseRepository": "pcarleton/draft-carleton-workload-authz-grant",
       "baseRefName": "main",
       "baseRefOid": "493e045a666d3b4bb18b8fa3c772087400729cc7",
@@ -2301,7 +2324,15 @@
       "mergedAt": null,
       "mergedBy": null,
       "mergeCommit": null,
-      "comments": [],
+      "comments": [
+        {
+          "author": "bc-pi",
+          "authorAssociation": "COLLABORATOR",
+          "body": "can we close this? just me being a former developer :)",
+          "createdAt": "2026-12-04T22:01:24Z",
+          "updatedAt": "2026-12-04T22:01:24Z"
+        }
+      ],
       "reviews": []
     },
     {
@@ -2446,7 +2477,7 @@
       "labels": [],
       "body": "",
       "createdAt": "2026-11-12T15:08:11Z",
-      "updatedAt": "2026-11-13T08:01:32Z",
+      "updatedAt": "2026-12-04T22:00:45Z",
       "baseRepository": "pcarleton/draft-carleton-workload-authz-grant",
       "baseRefName": "main",
       "baseRefOid": "85437ecb4fdb4af1a8558aacdcd90b41c5b8048f",
@@ -2464,6 +2495,13 @@
           "body": "The matched-registration key-source rule addresses an important multi-tenant boundary. I'd keep the tenant/subject distinction explicit alongside it: a configured differentiating claim (for example `tenant`) selects the registration; `sub` remains opaque and is interpreted only within that registration. A provider-specific subject path should not become an implicit tenant selector.\n\nSuggested negative vectors for this change:\n- Same `iss`, different registered tenant values and disjoint key sources: a signature from tenant A's source must not verify an assertion selecting tenant B.\n- Missing or wrong differentiating claim: no matching registration.\n- A signing key named only by assertion-supplied `jku`/`jwk`: never trusted for assertion verification.\n- Duplicate matching registrations: refused as ambiguous.\n\nThe explicit key-source selection is useful even when two registrations share an issuer identifier; it should not be replaced by an issuer-wide cache lookup. This is source-review feedback and proposed test coverage, not an independent conformance report.",
           "createdAt": "2026-11-13T08:01:32Z",
           "updatedAt": "2026-11-13T08:01:32Z"
+        },
+        {
+          "author": "bc-pi",
+          "authorAssociation": "COLLABORATOR",
+          "body": "The draft is currently in call for adoption, which if successful, will require the same draft content to be republished as a working group item. As such, changes aren't really being considered at present. Noting that doesn't imply that the change would otherwise be accepted.",
+          "createdAt": "2026-12-04T22:00:45Z",
+          "updatedAt": "2026-12-04T22:00:45Z"
         }
       ],
       "reviews": []
@@ -2480,7 +2518,7 @@
       "labels": [],
       "body": "DPoP on an access token alone leaves a bearer WAG redeemable by someone who copied it. This proposes an optional profile that binds grant redemption and the resulting token to the same instance or presenter key, as input to the editors' text for #20.\n\nThe draft is rebased on current WAG -02. It adds `cnf.jkt` matching, a proposed `wag-dpop` grant-profile discovery value, and a WIP-registration policy requiring binding. A platform checks support before sending a bound grant; an AS implementing the profile rejects unsupported confirmation methods rather than ignoring them. These are proposed semantics and an identifier for discussion, not a registered or adopted profile.\n\nToken-endpoint proof replay is distinct from grant reuse: reject a previously accepted proof through replay state or an atomically consumed nonce, while leaving reuse of a grant with a new proof as a separate policy decision. The text also covers a presenter keeping credentials outside the runtime and explains why non-exportable signing alone does not prevent authorized misuse. Existing -02 issuer-key selection, tenant matching, and permissions examples are preserved.\n\nValidation: checked all internal reference targets and anchor uniqueness; parsed the JSON example values; compared the unchanged issuer-key, multi-tenancy, and permissions-example sections with upstream; checked the diff while preserving the repository's CRLF line endings; verified all four commit signatures. Full kramdown/xml2rfc rendering was not run because those tools are not installed. No new implementation or live conformance result is claimed by this spec PR.\n\nRelated implementer feedback: https://github.com/pcarleton/draft-carleton-workload-authz-grant/issues/20#issuecomment-6847477481\n",
       "createdAt": "2026-11-13T08:06:35Z",
-      "updatedAt": "2026-11-13T08:06:35Z",
+      "updatedAt": "2026-12-04T22:00:31Z",
       "baseRepository": "pcarleton/draft-carleton-workload-authz-grant",
       "baseRefName": "main",
       "baseRefOid": "85437ecb4fdb4af1a8558aacdcd90b41c5b8048f",
@@ -2491,7 +2529,90 @@
       "mergedAt": null,
       "mergedBy": null,
       "mergeCommit": null,
-      "comments": [],
+      "comments": [
+        {
+          "author": "suhasHere",
+          "authorAssociation": "NONE",
+          "body": "Support for this profile. Binding the grant at redemption, not only the access token, is the part that makes a copied WAG useless.\r\n\r\nOne suggestion though , A WIMSE workload already holds a key and can prove possession with a Workload Proof Token (draft-ietf-wimse-wpt). The profile could accept either a DPoP proof or a WPT at the token endpoint, with the same rule that the proof key's thumbprint equals cnf.jkt and the same result, an access token bound to that key. A workload that already presents WPTs elsewhere would then not need a second proof mechanism.\r\n",
+          "createdAt": "2026-12-04T04:59:32Z",
+          "updatedAt": "2026-12-04T04:59:32Z"
+        },
+        {
+          "author": "bc-pi",
+          "authorAssociation": "COLLABORATOR",
+          "body": "The draft is currently in call for adoption, which if successful, will require the same draft content to be republished as a working group item. As such, changes aren't really being considered at present. Noting that doesn't imply that the change would otherwise be accepted.",
+          "createdAt": "2026-12-04T22:00:31Z",
+          "updatedAt": "2026-12-04T22:00:31Z"
+        }
+      ],
+      "reviews": []
+    },
+    {
+      "number": 30,
+      "id": "PR_kwDOTlTgBM8AAAABUDa9Fg",
+      "title": "Show composition with token exchange",
+      "url": "https://github.com/pcarleton/draft-carleton-workload-authz-grant/pull/30",
+      "state": "OPEN",
+      "author": "suhasHere",
+      "authorAssociation": "NONE",
+      "assignees": [],
+      "labels": [],
+      "body": "Proposed text for #29. Adds an informative section showing the WAG as the actor_token in a token exchange when an Agent acts for a principal, how the AS validates it, what the issued token's act names, key binding, and what the AS can record for a later dispute (#13). The abstract sentence on delegation now points to it. No normative changes.",
+      "createdAt": "2026-12-04T05:12:08Z",
+      "updatedAt": "2026-12-04T22:00:14Z",
+      "baseRepository": "pcarleton/draft-carleton-workload-authz-grant",
+      "baseRefName": "main",
+      "baseRefOid": "85437ecb4fdb4af1a8558aacdcd90b41c5b8048f",
+      "headRepository": "suhasHere/draft-carleton-workload-authz-grant",
+      "headRefName": "delegation-composition",
+      "headRefOid": "48e7d37757afeb48d078cefbdc30b3c489db54d6",
+      "closedAt": null,
+      "mergedAt": null,
+      "mergedBy": null,
+      "mergeCommit": null,
+      "comments": [
+        {
+          "author": "bc-pi",
+          "authorAssociation": "COLLABORATOR",
+          "body": "The draft is currently in call for adoption, which if successful, will require the same draft content to be republished as a working group item. As such, changes aren't really being considered at present. Noting that doesn't imply that the change would otherwise be accepted.",
+          "createdAt": "2026-12-04T21:58:07Z",
+          "updatedAt": "2026-12-04T22:00:14Z"
+        }
+      ],
+      "reviews": []
+    },
+    {
+      "number": 31,
+      "id": "PR_kwDOTlTgBM8AAAABUIojKw",
+      "title": "Clarify the scope of replay protection and proof-of-possession evidence",
+      "url": "https://github.com/pcarleton/draft-carleton-workload-authz-grant/pull/31",
+      "state": "OPEN",
+      "author": "MikhailSergeev369",
+      "authorAssociation": "NONE",
+      "assignees": [],
+      "labels": [],
+      "body": "Grant acceptance, token issuance and proof verification answer different questions from how many operations a Resource Server executed or which runtime initiated a signing operation. This PR adds one explanatory paragraph to Security Considerations to make those boundaries explicit.\n\nThe change leaves replay policy and proof-of-possession mechanism selection open. It adds no JWT claims, processing rules or normative requirements.\n\nRelated discussion: [proof of possession (#20)](https://github.com/pcarleton/draft-carleton-workload-authz-grant/issues/20) and [composition with delegation (#29)](https://github.com/pcarleton/draft-carleton-workload-authz-grant/issues/29). The clarification complements the proposed mechanisms in [the key-bound profile PR (#28)](https://github.com/pcarleton/draft-carleton-workload-authz-grant/pull/28) and [the token-exchange composition PR (#30)](https://github.com/pcarleton/draft-carleton-workload-authz-grant/pull/30).\n\n## Analytical paired cases\n\nThese cases specify assumptions for reasoning about the proposed wording. They are not implementation tests or reported interoperability results.\n\n### 1. Single grant acceptance and execution count\n\n**Common assumptions:** Within one Authorization Server and the matched Workload Identity Provider registration, the WAG is accepted once, a repeat of its `jti` is rejected while the assertion is valid, and one access token is issued. The token permits multiple operations; there is no separate single-use consumption rule or operation quota. If proof of possession is used, each resource request satisfies the applicable proof and replay checks. The available grant-acceptance and token-issuance records are the same in both cases.\n\n- **A:** The Resource Server executes one permitted non-idempotent operation using that token.\n- **B:** The Resource Server executes two permitted non-idempotent operations using that token.\n\n**Expected interpretation:** Single acceptance within the stated scope is an assumption of both cases. The available Authorization Server records alone do not establish the execution count. An exact count would additionally require suitable execution evidence and a basis for its completeness.\n\n### 2. Key proof and the runtime that initiated signing\n\n**Common assumptions:** A key-bound profile binds the grant and access token to the same key, and every required proof, freshness and replay check succeeds. The protocol data available to the verifier contain no additional evidence identifying the caller of the signing operation.\n\n- **A:** Only the identified workload can invoke the signing operation, and that workload initiates the signature for the request.\n- **B:** A platform component can also invoke the signing operation, and that component initiates the signature for an equivalent request.\n\n**Expected interpretation:** Key-binding and proof verification succeed in both cases. Those results alone do not establish exclusive workload control or identify the actual initiating runtime; that attribution depends on additional evidence about the signing boundary and request origin. The pair requires the same relevant verification outcomes, not byte-identical transcripts.\n\n## Validation\n\n- Rendered the unchanged base and candidate to RFCXML, HTML and plain text with kramdown-rfc 1.7.43 and xml2rfc 3.35.0, using the same bibliography cache and build date. The added paragraph appears once in Security Considerations; the comparison found no new rendering diagnostics.\n- Checked the one-file diff, preserved the existing CRLF line endings, and verified that the patch applies cleanly to the current heads of #28 and #30.\n\nThese are document checks, not execution or interoperability tests.\n",
+      "createdAt": "2026-12-04T12:12:01Z",
+      "updatedAt": "2026-12-04T22:00:01Z",
+      "baseRepository": "pcarleton/draft-carleton-workload-authz-grant",
+      "baseRefName": "main",
+      "baseRefOid": "85437ecb4fdb4af1a8558aacdcd90b41c5b8048f",
+      "headRepository": "MikhailSergeev369/draft-carleton-workload-authz-grant",
+      "headRefName": "clarify-wag-evidence-boundaries",
+      "headRefOid": "fc122f96475b036170d7e806d2145367abc8850c",
+      "closedAt": null,
+      "mergedAt": null,
+      "mergedBy": null,
+      "mergeCommit": null,
+      "comments": [
+        {
+          "author": "bc-pi",
+          "authorAssociation": "COLLABORATOR",
+          "body": "The draft is currently in call for adoption, which if successful, will require the same draft content to be republished as a working group item. As such, changes aren't really being considered at present. Noting that doesn't imply that the change would otherwise be accepted. ",
+          "createdAt": "2026-12-04T21:57:40Z",
+          "updatedAt": "2026-12-04T22:00:01Z"
+        }
+      ],
       "reviews": []
     }
   ]
