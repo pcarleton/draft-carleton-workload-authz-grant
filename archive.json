@@ -1,6 +1,6 @@
 {
   "magic": "E!vIA5L86J2I",
-  "timestamp": "2026-12-06T06:30:39.598195+00:00",
+  "timestamp": "2026-12-10T13:42:39.160468+00:00",
   "repo": "pcarleton/draft-carleton-workload-authz-grant",
   "labels": [
     {
@@ -227,7 +227,7 @@
       "labels": [],
       "body": "-00 (Trust Establishment) says a platform serving multiple customers MUST use a distinct issuer per tenancy, because the issuer is the boundary the AS allowlist expresses. Two things push against the MUST:\n\n- A platform that already runs one issuer (one metadata document, one JWKS) would need per-tenant issuer URLs and metadata just for this grant,  the single largest piece of new surface the draft asks of a platform. (example issuers in this boat: )\n- An AS that evaluates claims can pin (issuer, tenant) exactly as precisely as it can pin an issuer, so this allows for more flexibility.\n\nCosts of allowing a `tenant` claim:\n- If we allow it ever, then every consumer needs to process it always, and a missing tenant claim when one is needed becomes a failure mode we have to consider\n- It's slightly more complicated for the admin flow to copy 2 values over (issuer + tenant claim), than just a single string (per-tenant-issuer)\n\n\nI still thing distinct issuers is the better path for someone implementing from scratch, however, I think it's worth the flexibility / matches reality more closely to allow for the tenant claim.\n\nProposal for -01:\n- Distinct issuer per tenancy becomes RECOMMENDED. A platform that shares an issuer across tenancies MUST include a `tenant` claim (single opaque, stable string) and the AS allowlist entry pins issuer + tenant.\n- Issuer metadata MUST state which mode the issuer uses. (more discussion needed here, I want to prevent the missing claim when needed causing issues)\n\nRelated: #6 (subject namespace collisions at multi-issuer ASes).",
       "createdAt": "2026-08-27T13:12:46Z",
-      "updatedAt": "2026-09-04T14:25:26Z",
+      "updatedAt": "2026-12-08T20:12:56Z",
       "closedAt": null,
       "comments": [
         {
@@ -239,7 +239,7 @@
         },
         {
           "author": "arndt-s",
-          "authorAssociation": "NONE",
+          "authorAssociation": "CONTRIBUTOR",
           "body": "One idea, similar to @jtrochet-openai's  I've floated around is to document \"required\" claims on the issuer metadata endpoint.\n\n```\n{\n   \"issuer\": \"https://agent-platform.acme.org\",                         <-- GLOBAL issuer\n   \"jwks_uri\": \"https://agent-platform.acme.org/jwks.json\",\n   \"required_assertion_claims\": [\n       \"org_id\"                       <-- not \"tenant\"\n    ]\n}\n```\n\n`required_assertion_claims` is a list of claims that are present in the assertion and MUST be checked.\n\nIf we want to support existing issuers we should also support those that don't have a `tenant` claim. For instance Entra with `tid` or Google Workspace with `hd`.",
           "createdAt": "2026-08-31T14:10:46Z",
           "updatedAt": "2026-08-31T14:10:59Z"
@@ -253,10 +253,17 @@
         },
         {
           "author": "arndt-s",
-          "authorAssociation": "NONE",
+          "authorAssociation": "CONTRIBUTOR",
           "body": "Agreed that the `required_assertion_claims` name is not ideal. Maybe we also just need to make it explicit and call it \"required_tenant_claims\". My thought was actually a bit further and use the same mechanics for claims that are not directly describing the tenant but within. As a concrete example, a Github organization is the tenant, but the repository is an essential thing to check. Or Kubernetes, where the namespace is a very common claim to check.",
           "createdAt": "2026-09-04T14:25:26Z",
           "updatedAt": "2026-09-04T14:25:26Z"
+        },
+        {
+          "author": "ferentinai",
+          "authorAssociation": "NONE",
+          "body": "Implementer data point for this thread. We're adding WAG to a multi-tenant AS and are taking both a per-customer issuer (Claude Managed Agents: `https://identity.anthropic.com/issuers/iss_\u2026`) and a shared one (Claude Tag: `https://identity.anthropic.com/agents` for every organization).\n\nFor the shared issuer we do the following, which matches where this discussion landed:\n\n- A registration for a shared issuer **cannot be saved without the tenant pin**. For Claude Tag that is the org ID, and the validator requires the `tenant` claim to equal it **and** `sub` to start with `wimse://identity.anthropic.com/org/<org>/agent/`. Platform docs say \"nothing tests this check for you\", so we make it impossible to skip rather than recommended.\n- Section 6.1's \"an assertion can match at most one registration\" is enforced at write time, unique on (issuer, pinned claim name, pinned value), never by picking one at request time.\n- The pinned claim's name is per platform (`tenant` here; `tid`, `hd` or a GitHub org elsewhere), held in a per-issuer template in our console, as suggested above.\n\n+1 to advertising the tenant claim in issuer metadata (`required_tenant_claims` or similar). It would let an AS refuse to save an unpinned registration for an issuer it has no template for, instead of trusting every tenant under it by default. Keeping it specific to uniqueness, separate from other claims an admin may choose to check (repository, namespace), also seems right: those narrow access within a tenant, while the tenant claim is what prevents cross-tenant admission.\n",
+          "createdAt": "2026-12-08T20:12:56Z",
+          "updatedAt": "2026-12-08T20:12:56Z"
         }
       ]
     },
@@ -459,6 +466,86 @@
       "body": "The abstract says the grant \"is intended to compose with delegation mechanisms in which the workload is the actor\", and several replies to the call for adoption asked to see that composition (Flemming, Francesco, Marc and myself).\n\nWe need something in the draft along the following lines, The composition where the WAG is the actor_token in a token exchange (RFC 8693), and the subject_token refers to the principal the workload acts for.\n\nIt needs to address , AS validation of WAG, issued token's binding to the actor's key and what AS records needs to be conserver in the case of resolving later disputes , for example\n",
       "createdAt": "2026-12-04T05:02:10Z",
       "updatedAt": "2026-12-04T05:06:29Z",
+      "closedAt": null,
+      "comments": []
+    },
+    {
+      "number": 32,
+      "id": "I_kwDOTlTgBM8AAAABmhaAPw",
+      "title": "typ: do deployed issuers (Claude Tag) carry oauth-wag+jwt, and can one token serve as both a WAG and a gateway bearer?",
+      "url": "https://github.com/pcarleton/draft-carleton-workload-authz-grant/issues/32",
+      "state": "OPEN",
+      "author": "ferentinai",
+      "authorAssociation": "NONE",
+      "assignees": [],
+      "labels": [],
+      "body": "Section 5.1 requires `typ` to be `oauth-wag+jwt`, says an AS MUST reject anything else, and says a Workload Identity Provider \"MUST NOT use this type for any other kind of JWT.\"\n\nWe're implementing WAG at an AS that fronts an MCP gateway, and we're accepting grants from both Claude Managed Agents and Claude Tag. The Managed Agents documentation pins `typ: oauth-wag+jwt`. The Claude Tag documentation says its identity token is \"based on the Workload Authorization Grant draft\" but doesn't state its `typ`. Its token reference shows the same token being sent to two kinds of audience: directly to an API gateway as a bearer token, and to an authorization server as a jwt-bearer `assertion`.\n\nTwo questions:\n\n1. Do Claude Tag grants carry `typ: oauth-wag+jwt`? We dispatch the jwt-bearer grant to profile handlers by `typ` (it sits inside the signature), so this decides whether they reach our WAG verifier.\n2. If a platform issues one identity token that is used both as a WAG and as a bearer credential at a gateway, can it conform to 5.1? The \"MUST NOT use this type for any other kind of JWT\" rule seems to require two token types, or a different audience per use. It may help to state in the draft whether a token whose `aud` is a resource (not an AS issuer) may carry the WAG `typ`.\n",
+      "createdAt": "2026-12-08T20:12:52Z",
+      "updatedAt": "2026-12-08T20:12:52Z",
+      "closedAt": null,
+      "comments": []
+    },
+    {
+      "number": 33,
+      "id": "I_kwDOTlTgBM8AAAABmhaBxA",
+      "title": "Make AS-side jti replay rejection a MUST (Section 9 open issue)",
+      "url": "https://github.com/pcarleton/draft-carleton-workload-authz-grant/issues/33",
+      "state": "OPEN",
+      "author": "ferentinai",
+      "authorAssociation": "NONE",
+      "assignees": [],
+      "labels": [],
+      "body": "Section 9 lists as open whether AS-side `jti` replay rejection is required or stays optional as in RFC 7523 section 3.\n\nData point from an implementation: we'd like it to be a MUST, bounded by the assertion's own lifetime.\n\n- A WAG is a bearer assertion presented without client authentication, so `aud`, a short `exp` and single use are the only things limiting a stolen grant. Single use is the only one of the three that stops reuse within the window.\n- Deployed lifetimes differ a lot. Claude Managed Agents grants live at most 45 seconds, but Claude Tag grants live 600 seconds. A 10-minute replayable bearer credential is a large window.\n- The cost is small and bounded: the AS stores each `jti` (scoped to the matched registration, per section 6.1) until `exp` plus allowed skew. `jti` is already REQUIRED on the issuer side, so no issuer change is needed.\n- Optional replay rejection also makes deployments disagree. The Claude Managed Agents profile already tells ASes to reject a reused `jti`.\n\nSuggested text: \"The Authorization Server MUST reject an assertion whose `jti` it has already accepted under the same registration, for at least the assertion's remaining validity plus any clock skew it allows.\"\n\nRelated: a SHOULD-level upper bound on `exp - iat` (or a statement that an AS MAY refuse assertions whose lifetime exceeds a configured maximum) would make the replay store's size predictable.\n",
+      "createdAt": "2026-12-08T20:12:53Z",
+      "updatedAt": "2026-12-08T20:12:53Z",
+      "closedAt": null,
+      "comments": []
+    },
+    {
+      "number": 34,
+      "id": "I_kwDOTlTgBM8AAAABmhaDsQ",
+      "title": "resource when one AS fronts many resources: absent, single, or multiple values",
+      "url": "https://github.com/pcarleton/draft-carleton-workload-authz-grant/issues/34",
+      "state": "OPEN",
+      "author": "ferentinai",
+      "authorAssociation": "NONE",
+      "assignees": [],
+      "labels": [],
+      "body": "Section 6 makes `resource` RECOMMENDED, says the AS SHOULD restrict the access token's audience to it, and lets the AS refuse a request without it with `invalid_target`.\n\nOur case is one AS in front of a gateway that serves many protected resources: a tenant's MCP servers, each with its own URL and protected resource metadata. Two deployed profiles behave differently here:\n\n- **Claude Managed Agents** discovers the AS through each MCP server's protected resource metadata and sends that server's `resource`, so per-resource binding works naturally.\n- **Claude Tag** is configured by an admin, and each connection carries at most one optional `resource`. There is also a per-organization cap on connections. A gateway fronting N servers can't get a per-server `resource` from it, so in practice the request arrives with no `resource`, or with one resource covering the whole gateway.\n\nWhat we plan to do: accept a missing `resource` and issue a token with no per-server binding. Our per-agent policy then decides which servers the agent may reach. Questions for the draft:\n\n1. Is accepting a missing `resource` and falling back to AS policy the expected behaviour, or should the draft steer platforms toward always sending one?\n2. RFC 8707 allows several `resource` parameters in one request. Should a WAG token request be allowed to carry more than one, and if so, should the AS bind the token to all of them or refuse?\n3. It may help to say that the access token's audience is an AS decision informed by `resource`, not a value the grant determines. The grant's `aud` names the AS, and nothing in the assertion names the RS.\n",
+      "createdAt": "2026-12-08T20:12:54Z",
+      "updatedAt": "2026-12-08T20:12:54Z",
+      "closedAt": null,
+      "comments": []
+    },
+    {
+      "number": 35,
+      "id": "I_kwDOTlTgBM8AAAABmnWpMg",
+      "title": "Add DPoP Key Binding in security considerations",
+      "url": "https://github.com/pcarleton/draft-carleton-workload-authz-grant/issues/35",
+      "state": "OPEN",
+      "author": "aaronpk",
+      "authorAssociation": "COLLABORATOR",
+      "assignees": [],
+      "labels": [],
+      "body": "Like we did with ID-JAG, we should add a section in security consideration that shows how to make the WAG tokens DPoP-bound.\n\nhttps://www.ietf.org/archive/id/draft-ietf-oauth-identity-assertion-authz-grant-06.html#section-9.11.1",
+      "createdAt": "2026-12-09T03:03:25Z",
+      "updatedAt": "2026-12-09T03:03:25Z",
+      "closedAt": null,
+      "comments": []
+    },
+    {
+      "number": 36,
+      "id": "I_kwDOTlTgBM8AAAABm9exQQ",
+      "title": "Agent Identifiers that are verifiable outside the Platform (e.g. DIDs): what `sub` can and cannot prove",
+      "url": "https://github.com/pcarleton/draft-carleton-workload-authz-grant/issues/36",
+      "state": "OPEN",
+      "author": "edisonduran",
+      "authorAssociation": "NONE",
+      "assignees": [],
+      "labels": [],
+      "body": "We maintain [Agent-DID](https://github.com/edisonduran/agent-did), an open-source identity layer for agents (`did:webvh`, Ed25519, RFC 9421 request signatures). Some deployments will want the Agent Identifier to be one the agent's controller publishes, not one minted by the Platform, so the same agent keeps one identifier across Platforms. Section 4 already allows this: a DID is unique, never reassigned and case-sensitive. Three notes from that use, each tied to an open issue:\n\n1. **A global-looking `sub` is still the Platform's word (#19).** Two registered WIPs can both assert `sub: did:webvh:...:agent-1`. The rule to key records on (WIP, `sub`) therefore still applies when `sub` looks globally unique. A sentence saying so might prevent an AS from merging the two.\n\n2. **Key binding can check it (#20, #35).** With the key-bound profile outlined in #20 (`cnf.jkt` plus a DPoP proof at the token endpoint), an AS that understands the identifier scheme could also check that the confirmed key is one the identifier's controller publishes (for a DID, a key under `authentication` in the resolved document). The proof key never becomes an assertion-verification key; the WIP signature is verified exactly as today. An AS that does not understand the scheme applies the profile as written. This needs no new claim.\n\n3. **Retirement from the identifier, not only from the Platform (#18).** When the identifier has a resolvable state (a `did:webvh` log can mark the DID deactivated), the AS has a source for \"this identifier is permanently done\" that the Platform does not control. Like the epoch option, it needs no push from the Platform. Unlike it, it depends on resolution being available.\n\nWould a short non-normative paragraph on Agent Identifiers that can be verified outside the Platform fit in Security Considerations, or in the key-binding section #35 proposes? I can draft the text.\n",
+      "createdAt": "2026-12-10T01:10:41Z",
+      "updatedAt": "2026-12-10T01:10:41Z",
       "closedAt": null,
       "comments": []
     }
@@ -2477,7 +2564,7 @@
       "labels": [],
       "body": "",
       "createdAt": "2026-11-12T15:08:11Z",
-      "updatedAt": "2026-12-04T22:00:45Z",
+      "updatedAt": "2026-12-09T11:51:23Z",
       "baseRepository": "pcarleton/draft-carleton-workload-authz-grant",
       "baseRefName": "main",
       "baseRefOid": "85437ecb4fdb4af1a8558aacdcd90b41c5b8048f",
@@ -2502,6 +2589,13 @@
           "body": "The draft is currently in call for adoption, which if successful, will require the same draft content to be republished as a working group item. As such, changes aren't really being considered at present. Noting that doesn't imply that the change would otherwise be accepted.",
           "createdAt": "2026-12-04T22:00:45Z",
           "updatedAt": "2026-12-04T22:00:45Z"
+        },
+        {
+          "author": "lj-raidiam",
+          "authorAssociation": "NONE",
+          "body": "+1 for this PR @pcarleton. A pasted set won't follow rotation or a withdrawal. That's where a trust framework the AS already relies on could help. Something worth looking at after adoption.",
+          "createdAt": "2026-12-09T11:51:23Z",
+          "updatedAt": "2026-12-09T11:51:23Z"
         }
       ],
       "reviews": []
@@ -2559,7 +2653,7 @@
       "labels": [],
       "body": "Proposed text for #29. Adds an informative section showing the WAG as the actor_token in a token exchange when an Agent acts for a principal, how the AS validates it, what the issued token's act names, key binding, and what the AS can record for a later dispute (#13). The abstract sentence on delegation now points to it. No normative changes.",
       "createdAt": "2026-12-04T05:12:08Z",
-      "updatedAt": "2026-12-04T22:00:14Z",
+      "updatedAt": "2026-12-09T16:41:12Z",
       "baseRepository": "pcarleton/draft-carleton-workload-authz-grant",
       "baseRefName": "main",
       "baseRefOid": "85437ecb4fdb4af1a8558aacdcd90b41c5b8048f",
@@ -2577,6 +2671,13 @@
           "body": "The draft is currently in call for adoption, which if successful, will require the same draft content to be republished as a working group item. As such, changes aren't really being considered at present. Noting that doesn't imply that the change would otherwise be accepted.",
           "createdAt": "2026-12-04T21:58:07Z",
           "updatedAt": "2026-12-04T22:00:14Z"
+        },
+        {
+          "author": "superzero11",
+          "authorAssociation": "NONE",
+          "body": "Thanks for writing this up. The single-hop composition reads cleanly.\r\n\r\nOne gap appears as soon as an Agent delegates to another Agent, which is common on agent platforms (an orchestrator handing one step to a worker):\r\n\r\n1. **Chains are recorded but can't be enforced.** If the worker exchanges the orchestrator's delegated token as `subject_token` with its own WAG as `actor_token`, the issued token nests `act` claims. RFC 8693 \u00a74.1 says prior actors in nested `act` claims are informational only and not used in access control decisions. An AS or RS can log the chain, but it can't refuse a call because a hop came from an untrusted Workload Identity Provider or because the chain is deeper than policy allows.\r\n2. **No narrowing rule per hop.** Nothing says the token issued at one hop must not exceed the scope of the subject token it was exchanged from. A sentence that the AS SHOULD grant no more than the subject token's scope, intersected with what policy allows the actor, would close that.\r\n3. **Issuer at every level.** Section 4 keys Agents on issuer plus `sub`, and the PR puts both in the top-level `act`. Saying the same for every nested level keeps chains unambiguous when hops cross platforms.\r\n\r\nIs the intent to leave chains entirely to DELEGATOR-BOUND, or would a short note here be welcome? Happy to draft text.",
+          "createdAt": "2026-12-09T16:41:12Z",
+          "updatedAt": "2026-12-09T16:41:12Z"
         }
       ],
       "reviews": []
