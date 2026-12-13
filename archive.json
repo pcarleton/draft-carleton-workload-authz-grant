@@ -1,6 +1,6 @@
 {
   "magic": "E!vIA5L86J2I",
-  "timestamp": "2026-12-10T13:42:39.160468+00:00",
+  "timestamp": "2026-12-13T12:20:39.902893+00:00",
   "repo": "pcarleton/draft-carleton-workload-authz-grant",
   "labels": [
     {
@@ -196,7 +196,7 @@
       "labels": [],
       "body": "Hello,\n\nI work at and make decisions for OpenAI in relation to the identity and authorization semantics of its internal platforms. I'm strongly aligned with the draft specification as-is, but I believe it's important for the standard to explicitly consider tenancies that accept multiple issuers and make recommendations for unambiguous behavior under those conditions.\n\nFor enterprises at medium to large scale, it's frequently the case for multiple compute environments to exist, each hosting its own credential issuer. Explicitly condoning multi-issuer configuration will allow enterprises of this scale to integrate with WAG-implementing service providers without the need to host specific infrastructure for credential fan-in.\n\nSimultaneously, for relatively-small enterprises, the operational cost of reliably self-hosting a single issuer can be prohibitive. My expectation is that customers at this scale will host agentic workloads in cloud providers. Workload credentials issued by those cloud providers are already in common use through unstandardized federated credential flows, and their use for agentic workloads is a logical extension for these small enterprises. These small enterprises may have infrastructure spanning multiple cloud providers, each with their own issuer.\n\nBoth of these cases assume that WAG will be used with credentials issued to specific compute, rather than credentials issued by inference providers such as OpenAI itself. However, if industry practice converges on inference providers acting as the Agent Platform (and credential issuer), supporting multiple providers remains important by enabling the capability for enterprises to use different inference providers in different situations.\n\nIn sum, I believe that enterprise use cases across the spectrum of possible scales will be best-served by having the WAG standard explicitly contemplate multi-issuer use cases. I believe that the number of issuers that will be required by most use cases will remain small, however, and a mechanism for configuration beyond the Customer Administrator manually configuring each issuer in each tenancy does not need to be contemplated.\n\nIf multiple issuers are taken as a normal expectation, I recommend the specification explicitly describe best practices for avoiding inter-issuer subject namespace collisions. Here are some potential approaches, in my order of preference:\n\n- Require the use of SPIFFE IDs as subject claims, with 1:1 trust-domain-to-issuer bindings a core part of the configuration made by Customer Administrators; this minimizes the footprint within the WAG specification by inheriting SPIFFE issuance/validity behavior\n- Describe a mechanism to exclusively restrict the issuance of identities within different configured issuers, such that no two issuers may claim the same identity\n- Synthetically convert unnamespaced subject identifiers from issuer claims to namespaced identifiers, such as SPIFFE IDs, based on the metadata of the configured issuer, during token exchange\n",
       "createdAt": "2026-08-26T17:09:56Z",
-      "updatedAt": "2026-08-27T18:03:22Z",
+      "updatedAt": "2026-12-11T18:11:26Z",
       "closedAt": null,
       "comments": [
         {
@@ -212,6 +212,13 @@
           "body": "I actually expect that most SP-side implementations won't take the naive \"copy the subject over\" approach\u2014most SaaS providers I'm aware of have internal subject identifiers (bound to external subject/issuer at the edge and embedded in the application database) that they'll want to use. This binding is already necessary where multiple traditional human IdPs are in use. Rather than copy the `sub` over and force their application logic to learn what that means, I suspect they'll do some sort of provision-on-demand on first token issuance, and issue tokens with the internal identifier.\n\nThis means some nice things for SPIFFE\u2014if we require SPIFFE here, then services that exchange for an internal subject will, as they do for current external subject IDs, bind the opaque SPIFFE to that subject, with only the token exchange layer needing to be aware of SPIFFE semantics. For the rare SPs that do propagate external subject IDs inward, they will already need to support relatively generic opaque subject structures, so no new SPIFFE logic is necessary inside the application. In both cases, the AS essentially encapsulates the SPIFFE-trust domain validation logic, which provides an internal guarantee of subject ID uniqueness across per-tenant configured issuers.\n\nPersonally, I increasingly believe the concepts that SPIFFE IDs encode to be part of the essential complexity of cross-issuer identity verification: if we don't incorporate them via SPIFFE (not necessarily traditional SVIDs, to be clear), then we'll still need to bring them in via, as you mentioned, a \"security consideration\" note, and we'll be relying on \"best practices\" to ensure them, rather than pointing to a standard with clear correctness criteria. \n\nIn other words, I see the \"go understand SPIFFE\" quest as being essential for someone setting up a multi-issuer architecture. If they already understand the fundamentals of why subject claims need namespacing, SPIFFE IDs will be immediately understandable. If they don't, the SPIFFE spec is instructive on why maintaining that namespacing is critical, and that instruction would need to happen anyway.",
           "createdAt": "2026-08-27T17:48:09Z",
           "updatedAt": "2026-08-27T18:03:22Z"
+        },
+        {
+          "author": "yashwanthkumarsuruneni",
+          "authorAssociation": "NONE",
+          "body": "Data point on SPIFFE IDs as `sub`, relevant to both \"require SPIFFE\" and \"note that SPIFFE IDs satisfy the requirements\":\n\nI built a WIP in front of SPIRE against -02, with an end-to-end test against a real SPIRE server and agent: https://github.com/yashwanthkumarsuruneni/spire-wag-issuer\n\nSPIFFE IDs cover one half of the Section 4 requirements but not the other:\n\n- **Unique across issuers:** yes, given the 1:1 trust-domain-to-issuer binding @jtrochet-openai describes. The trust domain namespaces the ID.\n- **Immutable, and never reassigned to a different Agent:** not by themselves. SPIFFE allows IDs derived from placement, e.g. the common `spiffe://<td>/ns/<namespace>/sa/<service-account>`. Renaming the namespace gives the same Agent a new ID, so the AS sees a new Agent and its history splits. Deleting and later re-creating the namespace hands the old ID, and whatever the AS granted it, to whatever runs there next.\n\nPer-agent IDs assigned at creation (e.g. `spiffe://<td>/agent/<id>`), with placement kept in the SPIRE registration entry's selectors rather than in the ID, satisfy both. My WIP accepts only that shape and uses the full SPIFFE ID as `sub`, so the trust-domain namespacing carries through to the AS.\n\nSo whichever way this goes, the text probably needs a qualifier, for example:\n\n> SPIFFE IDs satisfy these requirements when they are assigned per Agent and do not encode deployment attributes, such as a namespace or service account, that can change or be reused.\n",
+          "createdAt": "2026-12-11T18:11:26Z",
+          "updatedAt": "2026-12-11T18:11:26Z"
         }
       ]
     },
@@ -497,9 +504,17 @@
       "labels": [],
       "body": "Section 9 lists as open whether AS-side `jti` replay rejection is required or stays optional as in RFC 7523 section 3.\n\nData point from an implementation: we'd like it to be a MUST, bounded by the assertion's own lifetime.\n\n- A WAG is a bearer assertion presented without client authentication, so `aud`, a short `exp` and single use are the only things limiting a stolen grant. Single use is the only one of the three that stops reuse within the window.\n- Deployed lifetimes differ a lot. Claude Managed Agents grants live at most 45 seconds, but Claude Tag grants live 600 seconds. A 10-minute replayable bearer credential is a large window.\n- The cost is small and bounded: the AS stores each `jti` (scoped to the matched registration, per section 6.1) until `exp` plus allowed skew. `jti` is already REQUIRED on the issuer side, so no issuer change is needed.\n- Optional replay rejection also makes deployments disagree. The Claude Managed Agents profile already tells ASes to reject a reused `jti`.\n\nSuggested text: \"The Authorization Server MUST reject an assertion whose `jti` it has already accepted under the same registration, for at least the assertion's remaining validity plus any clock skew it allows.\"\n\nRelated: a SHOULD-level upper bound on `exp - iat` (or a statement that an AS MAY refuse assertions whose lifetime exceeds a configured maximum) would make the replay store's size predictable.\n",
       "createdAt": "2026-12-08T20:12:53Z",
-      "updatedAt": "2026-12-08T20:12:53Z",
+      "updatedAt": "2026-12-12T21:49:26Z",
       "closedAt": null,
-      "comments": []
+      "comments": [
+        {
+          "author": "AngeYobo",
+          "authorAssociation": "NONE",
+          "body": "Supporting this, with one addition. The suggested text bounds how long a jti is kept, but not whether that record survives the AS's own lifecycle. If the replay store is lost on restart, restored from an older backup, or local to one of several AS instances, every grant still inside its validity window becomes replayable, up to 600 seconds for the longer-lived deployments mentioned above. We hit this in an implementation: eviction from a bounded store allowed a second use of an authorization that was still acceptable.\n\nPossible addition: \"The AS MUST NOT remove a jti record before the assertion expires, and MUST reject new assertions rather than evict unexpired records. Replay state MUST be shared by every instance that accepts assertions for the same registration. After losing replay state at time T, the AS MUST reject any assertion whose iat is no later than T plus the maximum clock skew it allows.\"\n\nThe draft is currently silent on clock skew, and the fallback depends on it. I checked these rules in a small TLA+ model (https://gist.github.com/AngeYobo/aca3b884663c5727ddeccb2a8a755bda): dropping the skew term, using a strict bound, evicting unexpired records, or keeping per-instance stores each yields a second acceptance of the same jti.",
+          "createdAt": "2026-12-12T21:49:26Z",
+          "updatedAt": "2026-12-12T21:49:26Z"
+        }
+      ]
     },
     {
       "number": 34,
@@ -548,6 +563,30 @@
       "updatedAt": "2026-12-10T01:10:41Z",
       "closedAt": null,
       "comments": []
+    },
+    {
+      "number": 37,
+      "id": "I_kwDOTlTgBM8AAAABno5T9w",
+      "title": "Clarify \"short-lived\" and resulting access token lifetime",
+      "url": "https://github.com/pcarleton/draft-carleton-workload-authz-grant/issues/37",
+      "state": "OPEN",
+      "author": "aaronpk",
+      "authorAssociation": "COLLABORATOR",
+      "assignees": [],
+      "labels": [],
+      "body": "> Assertions SHOULD be short-lived. The Authorization Server MUST NOT issue refresh tokens for this grant and SHOULD NOT issue access tokens that outlive the assertion by a significant period ([[RFC7521](https://pcarleton.github.io/draft-carleton-workload-authz-grant/draft-carleton-workload-authz-grant.html#RFC7521)], [Section 4.1](https://rfc-editor.org/rfc/rfc7521#section-4.1)).\n\nThis is a bit of a problem because it implies that access tokens should be nearly the same lifetime as the assertion. Claude issues 45-second assertions, which is fine, but then it sounds like the access tokens should last about that long as well. In practice nobody is going to issue a 60-second access token, and I don't think that's what we meant here either. \n\nIt would be helpful to add guidance on these lifetimes, and clarify the relationship between the assertion lifetime and access token lifetime.\n",
+      "createdAt": "2026-12-11T22:07:07Z",
+      "updatedAt": "2026-12-11T22:23:55Z",
+      "closedAt": null,
+      "comments": [
+        {
+          "author": "bc-pi",
+          "authorAssociation": "COLLABORATOR",
+          "body": "Agree with this and must admit that, despite probably having some responsibility for it being in some places, I've never liked language that linked the lifetime of the *AG to the access token. I think what we want to say is not to issue access tokens with an absurdly long lifetime that might undermine the expectations of trust relationship. Not sure how to say that in spec text though. ",
+          "createdAt": "2026-12-11T22:23:55Z",
+          "updatedAt": "2026-12-11T22:23:55Z"
+        }
+      ]
     }
   ],
   "pulls": [
