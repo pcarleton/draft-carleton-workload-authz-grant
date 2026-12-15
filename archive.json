@@ -1,6 +1,6 @@
 {
   "magic": "E!vIA5L86J2I",
-  "timestamp": "2026-12-13T12:20:39.902893+00:00",
+  "timestamp": "2026-12-15T18:55:20.405971+00:00",
   "repo": "pcarleton/draft-carleton-workload-authz-grant",
   "labels": [
     {
@@ -93,7 +93,7 @@
       "labels": [],
       "body": "We want:\n* A small set of claims that are common among implementations (target: max of 3)\n* extensibility to add more claims if a platform and resource want\n* Clearly specify which claims can be trusted for policy decisions, and clarify that others cannot\n* ability to re-use existing authz modeling where appropriate (i.e. I want this agent to have the same permissions as humans on this team)\n\nThe leading candidate is `roles`, `groups` and `entitlements` from https://datatracker.ietf.org/doc/html/rfc7643#section-4.1.2 / https://datatracker.ietf.org/doc/html/rfc9068#section-2.2.3.1\n\nIf that does end up being what we do, we need to:\n* play out an example of the agent platform giving claims like roles / groups if they're not specific to the platform\n* decide whether they need to be namespaced by FQDN (or if issuer namespacing is sufficient)\n* explain relationship to #3 ",
       "createdAt": "2026-08-14T16:12:42Z",
-      "updatedAt": "2026-10-14T12:02:49Z",
+      "updatedAt": "2026-12-15T14:40:26Z",
       "closedAt": null,
       "comments": [
         {
@@ -165,6 +165,13 @@
           "body": "From the resource side, I believe `name` would be a good optional additional claim: It's already a registered JWT claim. Without it, a resource can only render the opaque `sub`, or has to callback into the Platform to resolve a display name, which isn't always possible across a trust boundary.\n\nIt's also a good example of a claim that must never be auth-bearing, since the name is user-picked.\n\n* `name` must not be used for authorization or as a key: everything must be keyed on `sub`, so that renaming the agent is safe, and copying another agent's name doesn't get you anything\n* Receivers should show the `sub` next to the name when it matters (audit trails, ...)\n* For the charset, I'm suggesting to use [PRECIS nickname profile](https://www.rfc-editor.org/rfc/rfc8266/), with 64 characters maximum (after normalization). Receivers will probably add a prefix or an icon - it needs to fit in a small UI chip\n\nHappy to help turn this into a PR if that's useful",
           "createdAt": "2026-10-14T12:02:49Z",
           "updatedAt": "2026-10-14T12:02:49Z"
+        },
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "The mapping rule made claims safe for us. Issuer scopes are input. The relying party maps scopes to local permissions. It uses its own mapping table.\n\nAn unmapped scope grants nothing. A local ceiling can only narrow permissions. The groups claim can work with this rule. Values are opaque strings.\n\nValues have scope from issuer and tenant. A standard name without a mapping rule invites merge errors. Two issuers can use the same group name. The name can have different meanings.\n\nSelect one claim name if the draft needs one. I select groups. Define groups as an assertion. Do not define groups as a permission.\n\nPut the normative text on the mapping rule. The mapping code is here. https://github.com/agentmessaging/agent-identity/blob/main/verifier/src/policy.js\n",
+          "createdAt": "2026-12-15T14:40:26Z",
+          "updatedAt": "2026-12-15T14:40:26Z"
         }
       ]
     },
@@ -180,9 +187,17 @@
       "labels": [],
       "body": "This draft currently aims to be as simple as possible and targeted at an agent platform issuing its own tokens, similar to how a k8s cluster has an OIDC provider that's trusted in some WIF implementations today.\n\nHowever, there is a deployment model that could make sense here where folks want their enterprise IdP to be the single source of truth into what has access into their system, e.g. to revoke an agent's access in the IdP instead of needing to go to the agent platform.\n\nThe rough shape that seems most promising here is:\n* The agent platform is trusted by the IdP to create agent identities\n* The resource authorization server trusts the IdP\n* The IdP is responsible for ensuring groups / roles / entitlements align with the organization-wide authz model\n\nThis has a few implications:\n* The agent platform needs to exchange its platform-issued token for one issued by the IdP\n* The agent platform still provides the `client_assertion` to prove the request is coming from the platform\n* the IdP *may* choose to do a SCIM operation or other lifecycle management into the resource authorization server if it needs to\n  * this implies that the token exchange may need to be asynchronous if a stateful provisioning is happening\n* the resource authorization server may want to rely on a stateful provisioning process\n \nI'm proposing this IdP-integrated deployment model can be lightly mentioned in this draft, but the WAG draft keeps \"how does the agent get its authorization grant\" out of scope.  (i.e. an IdP-integrated deployment would be in a separate draft).\n\nAlso note, this deployment model looks very similar to ID-JAG's typical model, with a small variation: rather than an id_token issued by the IdP in its token exchange, the IdP would be accepting a token from the agent platform itself (likely a WAG).  This is also related to: https://github.com/oauth-wg/oauth-identity-assertion-authz-grant/issues/73   ",
       "createdAt": "2026-08-14T16:25:20Z",
-      "updatedAt": "2026-08-14T16:25:20Z",
+      "updatedAt": "2026-12-15T14:40:28Z",
       "closedAt": null,
-      "comments": []
+      "comments": [
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "Our federation profile in agentids.org has a similar shape. The relying party trusts an issuer. It keeps two decisions. It decides admission for each agent.\n\nIt decides permissions for each agent. Permissions do not sync between systems. The relying party reads issuer scopes at each request. It maps the scopes to local permissions.\n\nIt applies a local ceiling. The IdP model can stay outside this draft. A pointer sentence will still help implementers. The sentence must name the decision split.\n\nAdmission stays local. Permissions stay local. Trust in the issuer crosses the boundary. Our federation profile is here.\n\nhttps://github.com/agentmessaging/agent-identity/blob/main/docs/federation.md\n",
+          "createdAt": "2026-12-15T14:40:28Z",
+          "updatedAt": "2026-12-15T14:40:28Z"
+        }
+      ]
     },
     {
       "number": 6,
@@ -196,7 +211,7 @@
       "labels": [],
       "body": "Hello,\n\nI work at and make decisions for OpenAI in relation to the identity and authorization semantics of its internal platforms. I'm strongly aligned with the draft specification as-is, but I believe it's important for the standard to explicitly consider tenancies that accept multiple issuers and make recommendations for unambiguous behavior under those conditions.\n\nFor enterprises at medium to large scale, it's frequently the case for multiple compute environments to exist, each hosting its own credential issuer. Explicitly condoning multi-issuer configuration will allow enterprises of this scale to integrate with WAG-implementing service providers without the need to host specific infrastructure for credential fan-in.\n\nSimultaneously, for relatively-small enterprises, the operational cost of reliably self-hosting a single issuer can be prohibitive. My expectation is that customers at this scale will host agentic workloads in cloud providers. Workload credentials issued by those cloud providers are already in common use through unstandardized federated credential flows, and their use for agentic workloads is a logical extension for these small enterprises. These small enterprises may have infrastructure spanning multiple cloud providers, each with their own issuer.\n\nBoth of these cases assume that WAG will be used with credentials issued to specific compute, rather than credentials issued by inference providers such as OpenAI itself. However, if industry practice converges on inference providers acting as the Agent Platform (and credential issuer), supporting multiple providers remains important by enabling the capability for enterprises to use different inference providers in different situations.\n\nIn sum, I believe that enterprise use cases across the spectrum of possible scales will be best-served by having the WAG standard explicitly contemplate multi-issuer use cases. I believe that the number of issuers that will be required by most use cases will remain small, however, and a mechanism for configuration beyond the Customer Administrator manually configuring each issuer in each tenancy does not need to be contemplated.\n\nIf multiple issuers are taken as a normal expectation, I recommend the specification explicitly describe best practices for avoiding inter-issuer subject namespace collisions. Here are some potential approaches, in my order of preference:\n\n- Require the use of SPIFFE IDs as subject claims, with 1:1 trust-domain-to-issuer bindings a core part of the configuration made by Customer Administrators; this minimizes the footprint within the WAG specification by inheriting SPIFFE issuance/validity behavior\n- Describe a mechanism to exclusively restrict the issuance of identities within different configured issuers, such that no two issuers may claim the same identity\n- Synthetically convert unnamespaced subject identifiers from issuer claims to namespaced identifiers, such as SPIFFE IDs, based on the metadata of the configured issuer, during token exchange\n",
       "createdAt": "2026-08-26T17:09:56Z",
-      "updatedAt": "2026-12-11T18:11:26Z",
+      "updatedAt": "2026-12-15T14:40:06Z",
       "closedAt": null,
       "comments": [
         {
@@ -219,6 +234,13 @@
           "body": "Data point on SPIFFE IDs as `sub`, relevant to both \"require SPIFFE\" and \"note that SPIFFE IDs satisfy the requirements\":\n\nI built a WIP in front of SPIRE against -02, with an end-to-end test against a real SPIRE server and agent: https://github.com/yashwanthkumarsuruneni/spire-wag-issuer\n\nSPIFFE IDs cover one half of the Section 4 requirements but not the other:\n\n- **Unique across issuers:** yes, given the 1:1 trust-domain-to-issuer binding @jtrochet-openai describes. The trust domain namespaces the ID.\n- **Immutable, and never reassigned to a different Agent:** not by themselves. SPIFFE allows IDs derived from placement, e.g. the common `spiffe://<td>/ns/<namespace>/sa/<service-account>`. Renaming the namespace gives the same Agent a new ID, so the AS sees a new Agent and its history splits. Deleting and later re-creating the namespace hands the old ID, and whatever the AS granted it, to whatever runs there next.\n\nPer-agent IDs assigned at creation (e.g. `spiffe://<td>/agent/<id>`), with placement kept in the SPIRE registration entry's selectors rather than in the ID, satisfy both. My WIP accepts only that shape and uses the full SPIFFE ID as `sub`, so the trust-domain namespacing carries through to the AS.\n\nSo whichever way this goes, the text probably needs a qualifier, for example:\n\n> SPIFFE IDs satisfy these requirements when they are assigned per Agent and do not encode deployment attributes, such as a namespace or service account, that can change or be reused.\n",
           "createdAt": "2026-12-11T18:11:26Z",
           "updatedAt": "2026-12-11T18:11:26Z"
+        },
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "Our verifier in agentids.org uses several issuers. The config has a list of trusted issuers. Each issuer has its own keys. Each issuer has its own audience.\n\nEach issuer has its own scope map. Each issuer has its own introspection policy. We separate own issuers from external issuers. An own issuer is our tenant at that issuer.\n\nAn external issuer needs a grant for each agent. One rule is most important. The verifier refuses an unknown issuer before a network call. An unconfigured iss value never starts a key fetch.\n\nThis rule closes an SSRF surface. It also closes a key confusion surface. All state stays separate by issuer. Scope maps stay separate.\n\nA scope name from one issuer has no meaning at another issuer. An unmapped scope grants nothing. Revocation state stays separate. Agent records use issuer and agent together.\n\nPolicy values also differ by issuer. Introspection frequency is one example. Maximum token age is another example. Trust in a cloud issuer is one decision.\n\nTrust in a partner issuer is a different decision. Section 6.1 separates keys by registration. Policy needs the same rule. The multi-issuer verifier code is here.\n\nhttps://github.com/agentmessaging/agent-identity/blob/main/verifier/src/verifier.js\n",
+          "createdAt": "2026-12-15T14:40:06Z",
+          "updatedAt": "2026-12-15T14:40:06Z"
         }
       ]
     },
@@ -234,7 +256,7 @@
       "labels": [],
       "body": "-00 (Trust Establishment) says a platform serving multiple customers MUST use a distinct issuer per tenancy, because the issuer is the boundary the AS allowlist expresses. Two things push against the MUST:\n\n- A platform that already runs one issuer (one metadata document, one JWKS) would need per-tenant issuer URLs and metadata just for this grant,  the single largest piece of new surface the draft asks of a platform. (example issuers in this boat: )\n- An AS that evaluates claims can pin (issuer, tenant) exactly as precisely as it can pin an issuer, so this allows for more flexibility.\n\nCosts of allowing a `tenant` claim:\n- If we allow it ever, then every consumer needs to process it always, and a missing tenant claim when one is needed becomes a failure mode we have to consider\n- It's slightly more complicated for the admin flow to copy 2 values over (issuer + tenant claim), than just a single string (per-tenant-issuer)\n\n\nI still thing distinct issuers is the better path for someone implementing from scratch, however, I think it's worth the flexibility / matches reality more closely to allow for the tenant claim.\n\nProposal for -01:\n- Distinct issuer per tenancy becomes RECOMMENDED. A platform that shares an issuer across tenancies MUST include a `tenant` claim (single opaque, stable string) and the AS allowlist entry pins issuer + tenant.\n- Issuer metadata MUST state which mode the issuer uses. (more discussion needed here, I want to prevent the missing claim when needed causing issues)\n\nRelated: #6 (subject namespace collisions at multi-issuer ASes).",
       "createdAt": "2026-08-27T13:12:46Z",
-      "updatedAt": "2026-12-08T20:12:56Z",
+      "updatedAt": "2026-12-15T14:40:27Z",
       "closedAt": null,
       "comments": [
         {
@@ -271,6 +293,13 @@
           "body": "Implementer data point for this thread. We're adding WAG to a multi-tenant AS and are taking both a per-customer issuer (Claude Managed Agents: `https://identity.anthropic.com/issuers/iss_\u2026`) and a shared one (Claude Tag: `https://identity.anthropic.com/agents` for every organization).\n\nFor the shared issuer we do the following, which matches where this discussion landed:\n\n- A registration for a shared issuer **cannot be saved without the tenant pin**. For Claude Tag that is the org ID, and the validator requires the `tenant` claim to equal it **and** `sub` to start with `wimse://identity.anthropic.com/org/<org>/agent/`. Platform docs say \"nothing tests this check for you\", so we make it impossible to skip rather than recommended.\n- Section 6.1's \"an assertion can match at most one registration\" is enforced at write time, unique on (issuer, pinned claim name, pinned value), never by picking one at request time.\n- The pinned claim's name is per platform (`tenant` here; `tid`, `hd` or a GitHub org elsewhere), held in a per-issuer template in our console, as suggested above.\n\n+1 to advertising the tenant claim in issuer metadata (`required_tenant_claims` or similar). It would let an AS refuse to save an unpinned registration for an issuer it has no template for, instead of trusting every tenant under it by default. Keeping it specific to uniqueness, separate from other claims an admin may choose to check (repository, namespace), also seems right: those narrow access within a tenant, while the tenant claim is what prevents cross-tenant admission.\n",
           "createdAt": "2026-12-08T20:12:56Z",
           "updatedAt": "2026-12-08T20:12:56Z"
+        },
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "We use per-tenant issuers under one host. The design works. The cost appears in clients. A client signs over the issuer string.\n\nA client caches data by the issuer string. A client compares the issuer string with a stored value. Each use needs the exact per-tenant value from metadata. A client can substitute the configured base URL by error.\n\nWe shipped one bug of this type. I support the proposal in this issue. Distinct issuers are recommended. A shared issuer needs a pinned tenant claim.\n\nMetadata must state the mode. Clients must not treat the two modes as equal. Our token client code is here. https://github.com/agentmessaging/agent-identity/blob/main/scripts/aid-token.sh\n",
+          "createdAt": "2026-12-15T14:40:27Z",
+          "updatedAt": "2026-12-15T14:40:27Z"
         }
       ]
     },
@@ -286,7 +315,7 @@
       "labels": [],
       "body": "AS's accept an Agent on its first assertion, this leaves a question of: who in the authorization server's organization answers for an Agent, and how is that established without an administrator?\n\nThe point of the Agent acting as itself is that access survives org changes (the person who set it up leaves, nothing breaks). Tying it to one person brings that fragility back; not tying it to anyone leaves the resource side with a potential gap in terms of audit and compliance.\n\nSome options to consider, although not clear they need to be specified in this document:\n1. Implicit from a Platform claim (e.g. team \u2192 that team's responsible person).\n2. Adoption on first use by any user. No access until a user takes it on. One extra interaction, still self-service; still has the hand-off problem when that user changes teams or leaves.\n3. An owner claim from the Platform. Simple on the wire, but the value is from the Platform's domain and the authorization server likely can't map it to one of its users.\n\nDoes the document need more than the open issue here, and if so, mechanism (2/3) or guidance (1)?",
       "createdAt": "2026-09-11T10:56:06Z",
-      "updatedAt": "2026-12-04T05:16:19Z",
+      "updatedAt": "2026-12-15T14:47:17Z",
       "closedAt": null,
       "comments": [
         {
@@ -365,6 +394,20 @@
           "body": "Two cases seem to need different answers.\n\nWhen the Agent acts on its own behalf, I agree with @jtrochet-openai and @getglad that accountability is a policy matter. It sits with the issuer the administrator chose to trust, or with a team-level record that can change hands, rather than in the grant.\n\nWhen a person is behind the run, the Agent acts on their behalf, and #30  proposes text for that composition. The WAG is the actor token in a token exchange, and the subject token comes from the principal's own issuer. The AS can then record the grant's iss, sub and jti beside the subject token's issuer and reference. That record is not the Platform's word about its own agent (@maxchop's point), and the reference can be a value only that issuer resolves, so the AS need not keep who the person is.\n\nSo, for this document, guidance for the first case and a pointer to the delegation composition for the second may be enough.\n",
           "createdAt": "2026-12-04T05:14:38Z",
           "updatedAt": "2026-12-04T05:16:19Z"
+        },
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "We keep the accountability record at the resource side. An external agent enters through a local grant. The grant names the issuer and the agent. It names a permission ceiling.\n\nIt can name an expiry time. It must name a human sponsor. The sponsor is the person who approved the agent. Our verifier refuses to start without a sponsor.\n\nThe default decision is deny. The ceiling can only narrow issuer scopes. This shape avoids two problems. The platform does not assert an owner for a foreign directory.\n\nNo user must adopt an agent before first use. The sponsor record starts at admission time. The record stays in local config. Team changes do not remove it.\n\nPersonal agents need a separate design. Our design separates person-owned agents from tenant-owned agents. An administrator converts a person-owned agent to tenant-owned. Implementation is still pending.\n\nThe conversion writes an audit record. The registration stays the same. The audit trail stays complete. I support guidance in this draft.\n\nThe guidance must name a concrete record shape. A general policy statement is not enough. Each authorization server will invent a different record. The sponsor rule is in our policy code.\n\nhttps://github.com/agentmessaging/agent-identity/blob/main/verifier/src/policy.js\n",
+          "createdAt": "2026-12-15T14:40:04Z",
+          "updatedAt": "2026-12-15T14:40:04Z"
+        },
+        {
+          "author": "zambodotdev",
+          "authorAssociation": "NONE",
+          "body": "Checked your policy.js: sponsor is a required field on the Grant, the ceiling can only narrow issuer scopes, and the default is deny. That is a fourth answer to the options in the issue body, and the strongest one here: not adoption on first use, not a platform owner claim the AS cannot map to its own people, but an admission record the AS writes itself at grant time, naming a person in its own org.\n\nOne thing the guidance should pin down beyond the field list: what the record has to let someone check later. A sponsor field proves a name was recorded. It does not prove the grant that person approved is the grant the agent actually ran under, once the sponsor has changed teams and the config has been edited twice. The record should bind the sponsor to the exact ceiling and expiry they approved, in a form a third party can recompute after the fact, not just read while the config is still warm.\n\nYour conversion case is where this bites. Person-owned becomes tenant-owned, registration unchanged, audit record written. If that record cannot be checked against the original grant, the trail has a seam at exactly the moment accountability changes hands. Two records, one chain, each checkable against the other, and the conversion stops being a gap.\n\nConcrete shape for the guidance: issuer, agent, sponsor, ceiling, expiry, decision, time, plus a digest of the grant as approved. Everything else can stay local policy.\n",
+          "createdAt": "2026-12-15T14:47:17Z",
+          "updatedAt": "2026-12-15T14:47:17Z"
         }
       ]
     },
@@ -380,9 +423,17 @@
       "labels": [],
       "body": "## Description\n\nRestore **retirement signalling** to Section 8 as an open issue. #12 lists `retirement prose (now the lifetime rule)` under Cut, and the lifetime rule bounds a different property than the -00 prose did.\n\n## Motivation\n\nA short assertion lifetime bounds how long one outstanding assertion stays usable after a Platform stops signing for an Agent. That is residual access, and Section 5 already keeps it short.\n\nSection 9 describes a different property: the set of acceptable Agents grows at the Platform with no action at the Authorization Server, and each new Agent creates state there. No assertion lifetime removes an entry from that set. Capping new Agents per Platform registration limits the arrival rate and never removes a member.\n\nSection 4 closes the reuse half with `MUST NOT be reassigned`. What is left is narrow: how does an Authorization Server learn an identifier is permanently done?\n\n### Options\n\n-00 Section 11 listed these; the -01 dropped them with Section 10.\n\n| Option | Behaviour under partition | Cost |\n| --- | --- | --- |\n| Epoch scoped to the issuer or a registered claim | Correct when nothing arrives; the Authorization Server compares a value it already holds | One claim, one comparison |\n| Event the Platform pushes | A dropped push is silent and looks exactly like no retirement | Delivery guarantees at the Authorization Server |\n| Assertion lifetime alone, the current -01 | Bounds residual access only; the Section 9 state still accumulates | None, but the question stays open |\n\n### Scope\n\nThis asks only for the Section 8 bullet. No new claim, no normative requirement, and no change to Sections 4, 5 or 9. Whether to specify a mechanism at all, and which one, stays open.\n\nHappy to open a PR with the bullet if it is wanted.",
       "createdAt": "2026-10-02T03:47:31Z",
-      "updatedAt": "2026-10-02T03:47:31Z",
+      "updatedAt": "2026-12-15T14:35:40Z",
       "closedAt": null,
-      "comments": []
+      "comments": [
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "I support the restoration of this bullet. I work on agentids.org. It is an adjacent open protocol for agent identity. Our relying parties face the same question. How does a server learn that an agent is permanently done?\n\nWe use three layers together. Short token lifetimes give a bound when no signal arrives. Introspection gives an exact check for sensitive permissions. Pushed status events give a fast path. Each layer covers a different failure.\n\nOur event format is a signed JWT. It follows the shape of RFC 8417. The event types are agent-suspended, agent-deleted, agent-reactivated and token-revoked. The receiver checks the signature with the configured keys of the issuer. It rejects an event with an old iat value.\n\nIt rejects an event with a jti value that it has seen before. It applies each event one time only. The profile is in section 6 of this document: https://github.com/agentmessaging/agent-identity/blob/main/docs/federation.md The receiver code is in the verifier directory of that repository.\n\nWe learned two things from the receiver code. First, the event store is not the source of truth. Our reference verifier keeps revocations in memory. A restart removes them. Events only make the window shorter.\n\nThe lifetime bound in Section 5 makes a lost event survivable.\n\nSecond, reactivation is the dangerous direction. A false suspended event causes a denial of service. A false reactivated event brings a retired agent back. Reactivation needs the same checks as retirement. It needs a signature check and an audience check.\n\nIt needs a freshness check and a replay check. A specification that names only retirement can miss this point.\n\nI can draft the Section 9 bullet if it helps. I can also draft a short note about the three layers.\n",
+          "createdAt": "2026-12-15T14:31:30Z",
+          "updatedAt": "2026-12-15T14:35:40Z"
+        }
+      ]
     },
     {
       "number": 19,
@@ -448,7 +499,7 @@
       "labels": [],
       "body": "There is a proof-of-possession item in the docs Open Issues. In my mind, the scope is for workloads that can run code in the environment where their grant lands, such as coding agents with a shell.\n\nIn that setting, the agent's own runtime presents a leak. Code the model runs can read access tokens etc and use them in unintend ways - including worse case scenarios such as sending it to a malicous third party. A WAG within the agents reach is just as exposed. Short lifetimes and jti replay checks limit how long a leaked copy works, but they don't stop the leak.\n\nFor me, a primary concern isn't the agent being driven to use access it was explicitly granted, it's the grant or token being used from a different origin.\n\nI imagine the access token matters more than the grant. A grant is redeemed once, but the access token is reused until it expires.\n\nTwo paths could resolve it:\n1. Bind both to a key the instance holds. The grant names the instance's public key (cnf). The authorization server requires a DPoP proof signed with the matching private key, and issues a DPoP-bound token. A copied grant or token is useless without the key. request-shapes.html already notes this fix for stolen assertions. The cost is that resource servers must validate DPoP.\n2. Keep both out of the runtime. A gateway outside the runtime presents the grant, holds the token and makes the calls for the agent, and resource servers don't change. The draft currently says the Agent presents the grant; allowing a presenter acting for the Agent would cover this case.",
       "createdAt": "2026-10-12T14:57:55Z",
-      "updatedAt": "2026-11-13T08:00:49Z",
+      "updatedAt": "2026-12-15T14:40:03Z",
       "closedAt": null,
       "comments": [
         {
@@ -457,6 +508,13 @@
           "body": "Following up against WAG -02 with implementer feedback from a key-bound-grant prototype.\n\nThe useful distinction is binding the *grant* at redemption, as well as binding the resulting access token. Adding DPoP only to the access token still lets someone who steals a bearer WAG redeem it using a different proof key.\n\nI suggest an optional key-bound profile with these properties:\n\n1. The WIP puts the instance key's RFC 7638 thumbprint in `cnf.jkt`. The AS verifies the WIP signature using the matched registration's configured key source, then verifies a token-endpoint DPoP proof whose key matches that thumbprint. The proof key must never become an assertion-verification key.\n2. Successful redemption issues a DPoP-bound token with that same thumbprint. The RS enforces the binding and refuses presentation as Bearer.\n3. A WIP registration can require this profile. The requirement belongs to the WIP registration rather than per-Agent client metadata: WAG, and MCP ext-auth #42, intentionally need no client registration per Agent.\n4. The AS advertises support explicitly, through a distinct grant-profile identifier or metadata member. An implementation supporting this profile rejects a malformed or unsupported confirmation method instead of treating it as an unbound grant. A WIP must check support before relying on the binding; adding an unknown claim alone cannot make an existing bearer-only AS enforce it.\n\nReplay needs a separate statement. A nonce that is accepted multiple times within a time window does not by itself reject a captured, otherwise valid token request. For a profile promising rejection of that replay, require proof-`jti` tracking or an atomically consumed single-use nonce. Whether the same WAG may be redeemed again with a *new* valid proof is a separate grant-`jti` policy decision. This is separate from the stateless resource-server nonce discussion in [ext-auth #38](https://github.com/modelcontextprotocol/ext-auth/pull/38).\n\nA compact set of interoperability cases:\n\n| Input | Expected for the proposed key-bound profile |\n| --- | --- |\n| WAG and proof use the same instance key | DPoP-bound token, same thumbprint |\n| Copied WAG, proof from another key | Reject |\n| Key-bound WAG with no proof | Reject |\n| Captured full token request sent again | Reject under the profile's replay policy |\n| Same grant with a new valid proof | Governed separately by grant-reuse policy |\n| WIP registration requires binding, but grant has none | Reject |\n| AS has not advertised the profile | WIP does not rely on it; no silent fallback |\n| Bound token sent as Bearer at the RS | Reject |\n\nA presenter outside the code-executing runtime can hold the grant and token and make requests for the Agent; `sub` still identifies the Agent. A remote or non-exportable signing key alone does not establish this stronger isolation: code allowed to ask for arbitrary signatures can still use that authority. Presenter policy and request authorization remain necessary.\n\nI can offer text for the optional profile. The bearer base flow can remain available; the point is to make the additional guarantee discoverable and testable. This does not prevent misuse of authority by an otherwise authorized Agent.\n\nRelated MCP WIF proposal: https://github.com/modelcontextprotocol/ext-auth/pull/42\n",
           "createdAt": "2026-11-13T08:00:49Z",
           "updatedAt": "2026-11-13T08:00:49Z"
+        },
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "Path 2 is our design in agentids.org. A gateway is outside the agent runtime. The gateway holds a credential for the agent. The credential belongs to the user record of the agent.\n\nThe gateway checks the token of the agent. It checks a permission catalog. It forwards the request. It writes an audit record.\n\nThe agent never sees the credential. Some target systems cannot check a token. The gateway was the only design that worked for those systems. The gateway has a high cost.\n\nIt holds credentials for many agents in one vault. Attackers will target that vault. We encrypt the vault. We split the vault by tenant.\n\nWe audit each decision. We still call the gateway a reference implementation. Attribution must survive the gateway hop. Our audit record has the issuer and the agent id.\n\nIt has the token jti and the permission. It has the decision. The resource side sees only the gateway without this record. The per-agent attribution then disappears.\n\nThis point connects to issue 38. The draft can allow a presenter for the agent. The text must name the custody duty of the presenter. It must also name the attribution duty.\n\nThe gateway design and code are here. https://github.com/agentmessaging/agent-identity/blob/main/gateway/README.md\n",
+          "createdAt": "2026-12-15T14:40:03Z",
+          "updatedAt": "2026-12-15T14:40:03Z"
         }
       ]
     },
@@ -472,9 +530,24 @@
       "labels": [],
       "body": "The abstract says the grant \"is intended to compose with delegation mechanisms in which the workload is the actor\", and several replies to the call for adoption asked to see that composition (Flemming, Francesco, Marc and myself).\n\nWe need something in the draft along the following lines, The composition where the WAG is the actor_token in a token exchange (RFC 8693), and the subject_token refers to the principal the workload acts for.\n\nIt needs to address , AS validation of WAG, issued token's binding to the actor's key and what AS records needs to be conserver in the case of resolving later disputes , for example\n",
       "createdAt": "2026-12-04T05:02:10Z",
-      "updatedAt": "2026-12-04T05:06:29Z",
+      "updatedAt": "2026-12-15T18:29:38Z",
       "closedAt": null,
-      "comments": []
+      "comments": [
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "Our design for agentids.org uses the act claim from RFC 8693. The design does not use the token exchange from RFC 8693. Implementation is still pending. A person approves an agent one time.\n\nThe server stores the approval. The stored approval works as a server-side may_act record. The agent never holds a token of the person. The agent presents its own proof.\n\nIt receives a token with sub set to the person. The act.sub value names the agent. The client_id value marks an agent token. A resource server can ignore act.\n\nIt still cannot treat the token as a session token of the person. Nested act values are informational in our design. Server records give authority to a sub-agent. Token scopes also give authority.\n\nA chain from the presenter gives no authority. We intersect scopes at each issuance. We use the current scopes of the person. A person can lose a scope.\n\nThe agents of that person lose the scope at the next token. No revocation event is necessary. Frequent issuance makes this rule work. The absence of refresh tokens also helps.\n\nWAG already has both properties. The authorization server must record three grant values. It must record iss, sub and jti. It must record them with the subject token reference.\n\nIt must record them at issuance time. The full design is here. https://github.com/agentmessaging/agent-identity/blob/main/backlog/F016-agent-owner.md\n",
+          "createdAt": "2026-12-15T14:39:37Z",
+          "updatedAt": "2026-12-15T14:39:37Z"
+        },
+        {
+          "author": "iamseanodentity",
+          "authorAssociation": "NONE",
+          "body": "I think this issue is asking for the `sub` to be the human value, if one is present, and `act` is for the workload. Should there not be a human present then `sub` is the defacto claim for the workload. This should satisfy OBO WAG\u2019s for assistive Agents or tools (i.e.) Claude Desktop)",
+          "createdAt": "2026-12-15T18:29:38Z",
+          "updatedAt": "2026-12-15T18:29:38Z"
+        }
+      ]
     },
     {
       "number": 32,
@@ -504,7 +577,7 @@
       "labels": [],
       "body": "Section 9 lists as open whether AS-side `jti` replay rejection is required or stays optional as in RFC 7523 section 3.\n\nData point from an implementation: we'd like it to be a MUST, bounded by the assertion's own lifetime.\n\n- A WAG is a bearer assertion presented without client authentication, so `aud`, a short `exp` and single use are the only things limiting a stolen grant. Single use is the only one of the three that stops reuse within the window.\n- Deployed lifetimes differ a lot. Claude Managed Agents grants live at most 45 seconds, but Claude Tag grants live 600 seconds. A 10-minute replayable bearer credential is a large window.\n- The cost is small and bounded: the AS stores each `jti` (scoped to the matched registration, per section 6.1) until `exp` plus allowed skew. `jti` is already REQUIRED on the issuer side, so no issuer change is needed.\n- Optional replay rejection also makes deployments disagree. The Claude Managed Agents profile already tells ASes to reject a reused `jti`.\n\nSuggested text: \"The Authorization Server MUST reject an assertion whose `jti` it has already accepted under the same registration, for at least the assertion's remaining validity plus any clock skew it allows.\"\n\nRelated: a SHOULD-level upper bound on `exp - iat` (or a statement that an AS MAY refuse assertions whose lifetime exceeds a configured maximum) would make the replay store's size predictable.\n",
       "createdAt": "2026-12-08T20:12:53Z",
-      "updatedAt": "2026-12-12T21:49:26Z",
+      "updatedAt": "2026-12-15T14:40:24Z",
       "closedAt": null,
       "comments": [
         {
@@ -513,6 +586,13 @@
           "body": "Supporting this, with one addition. The suggested text bounds how long a jti is kept, but not whether that record survives the AS's own lifecycle. If the replay store is lost on restart, restored from an older backup, or local to one of several AS instances, every grant still inside its validity window becomes replayable, up to 600 seconds for the longer-lived deployments mentioned above. We hit this in an implementation: eviction from a bounded store allowed a second use of an authorization that was still acceptable.\n\nPossible addition: \"The AS MUST NOT remove a jti record before the assertion expires, and MUST reject new assertions rather than evict unexpired records. Replay state MUST be shared by every instance that accepts assertions for the same registration. After losing replay state at time T, the AS MUST reject any assertion whose iat is no later than T plus the maximum clock skew it allows.\"\n\nThe draft is currently silent on clock skew, and the fallback depends on it. I checked these rules in a small TLA+ model (https://gist.github.com/AngeYobo/aca3b884663c5727ddeccb2a8a755bda): dropping the skew term, using a strict bound, evicting unexpired records, or keeping per-instance stores each yields a second acceptance of the same jti.",
           "createdAt": "2026-12-12T21:49:26Z",
           "updatedAt": "2026-12-12T21:49:26Z"
+        },
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "I support the MUST requirement. I also support the addition about store loss. We built replay checks for signed event tokens. The cache key has the issuer and the jti.\n\nEntries stay for the maximum age plus clock skew. The code removes expired entries only. Restart is the case that implementers miss. Memory state disappears at restart.\n\nThe replay window opens again. The store must be durable and shared. The other option is a rejection rule. The server rejects assertions from before the loss.\n\nThe text must select one option. Our replay cache code is here. https://github.com/agentmessaging/agent-identity/blob/main/gateway/src/set.js\n",
+          "createdAt": "2026-12-15T14:40:24Z",
+          "updatedAt": "2026-12-15T14:40:24Z"
         }
       ]
     },
@@ -528,9 +608,17 @@
       "labels": [],
       "body": "Section 6 makes `resource` RECOMMENDED, says the AS SHOULD restrict the access token's audience to it, and lets the AS refuse a request without it with `invalid_target`.\n\nOur case is one AS in front of a gateway that serves many protected resources: a tenant's MCP servers, each with its own URL and protected resource metadata. Two deployed profiles behave differently here:\n\n- **Claude Managed Agents** discovers the AS through each MCP server's protected resource metadata and sends that server's `resource`, so per-resource binding works naturally.\n- **Claude Tag** is configured by an admin, and each connection carries at most one optional `resource`. There is also a per-organization cap on connections. A gateway fronting N servers can't get a per-server `resource` from it, so in practice the request arrives with no `resource`, or with one resource covering the whole gateway.\n\nWhat we plan to do: accept a missing `resource` and issue a token with no per-server binding. Our per-agent policy then decides which servers the agent may reach. Questions for the draft:\n\n1. Is accepting a missing `resource` and falling back to AS policy the expected behaviour, or should the draft steer platforms toward always sending one?\n2. RFC 8707 allows several `resource` parameters in one request. Should a WAG token request be allowed to carry more than one, and if so, should the AS bind the token to all of them or refuse?\n3. It may help to say that the access token's audience is an AS decision informed by `resource`, not a value the grant determines. The grant's `aud` names the AS, and nothing in the assertion names the RS.\n",
       "createdAt": "2026-12-08T20:12:54Z",
-      "updatedAt": "2026-12-08T20:12:54Z",
+      "updatedAt": "2026-12-15T14:39:35Z",
       "closedAt": null,
-      "comments": []
+      "comments": [
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "A generic audience caused a failure in agentids.org. Our issuer put the same aud values in each token. The values were the same for each tenant. The values were the same for each service.\n\nEach service accepted tokens for other services. Policy checks did not repair this failure. The token did not state its destination. We made two changes.\n\nThe verifier refuses to start without a configured audience. It also rejects the generic audience values. The client caches tokens by audience. It never reuses a token for a different service.\n\nA missing resource value can be acceptable. The token must still have an audience value. The authorization server must name that audience. The gateway itself can be that audience.\n\nAn unbound token creates the failure that we had. The same rule applies to several resource values. Each resource server must check its own identifier in aud. A token for all resources is a generic audience token.\n\nThe syntax is better. The failure is the same. The audience check is in our verifier. https://github.com/agentmessaging/agent-identity/blob/main/verifier/src/verifier.js\n",
+          "createdAt": "2026-12-15T14:39:35Z",
+          "updatedAt": "2026-12-15T14:39:35Z"
+        }
+      ]
     },
     {
       "number": 35,
@@ -544,9 +632,17 @@
       "labels": [],
       "body": "Like we did with ID-JAG, we should add a section in security consideration that shows how to make the WAG tokens DPoP-bound.\n\nhttps://www.ietf.org/archive/id/draft-ietf-oauth-identity-assertion-authz-grant-06.html#section-9.11.1",
       "createdAt": "2026-12-09T03:03:25Z",
-      "updatedAt": "2026-12-09T03:03:25Z",
+      "updatedAt": "2026-12-15T14:40:21Z",
       "closedAt": null,
-      "comments": []
+      "comments": [
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "Proof at minting and proof at use protect different artifacts. This distinction came from our DPoP design work. We did that work for agentids.org. A binding on the access token alone has a gap.\n\nAn attacker can steal a grant. The attacker can redeem the grant with a new key. A binding at redemption alone has the opposite gap. The issued token stays a bearer token for its full lifetime.\n\nThe profile must check one cnf.jkt value at redemption. It must carry the same value into the access token. A profile with one half must state the covered half clearly. The replay cache has a second cost.\n\nEach accepting instance must share the cache. A replay can go to a different node without a shared cache. This cost surprised us more than the cryptography. Our DPoP design note is here.\n\nhttps://github.com/agentmessaging/agent-identity/blob/main/backlog/F014-dpop-sender-constrained-tokens.md\n",
+          "createdAt": "2026-12-15T14:40:21Z",
+          "updatedAt": "2026-12-15T14:40:21Z"
+        }
+      ]
     },
     {
       "number": 36,
@@ -560,9 +656,17 @@
       "labels": [],
       "body": "We maintain [Agent-DID](https://github.com/edisonduran/agent-did), an open-source identity layer for agents (`did:webvh`, Ed25519, RFC 9421 request signatures). Some deployments will want the Agent Identifier to be one the agent's controller publishes, not one minted by the Platform, so the same agent keeps one identifier across Platforms. Section 4 already allows this: a DID is unique, never reassigned and case-sensitive. Three notes from that use, each tied to an open issue:\n\n1. **A global-looking `sub` is still the Platform's word (#19).** Two registered WIPs can both assert `sub: did:webvh:...:agent-1`. The rule to key records on (WIP, `sub`) therefore still applies when `sub` looks globally unique. A sentence saying so might prevent an AS from merging the two.\n\n2. **Key binding can check it (#20, #35).** With the key-bound profile outlined in #20 (`cnf.jkt` plus a DPoP proof at the token endpoint), an AS that understands the identifier scheme could also check that the confirmed key is one the identifier's controller publishes (for a DID, a key under `authentication` in the resolved document). The proof key never becomes an assertion-verification key; the WIP signature is verified exactly as today. An AS that does not understand the scheme applies the profile as written. This needs no new claim.\n\n3. **Retirement from the identifier, not only from the Platform (#18).** When the identifier has a resolvable state (a `did:webvh` log can mark the DID deactivated), the AS has a source for \"this identifier is permanently done\" that the Platform does not control. Like the epoch option, it needs no push from the Platform. Unlike it, it depends on resolution being available.\n\nWould a short non-normative paragraph on Agent Identifiers that can be verified outside the Platform fit in Security Considerations, or in the key-binding section #35 proposes? I can draft the text.\n",
       "createdAt": "2026-12-10T01:10:41Z",
-      "updatedAt": "2026-12-10T01:10:41Z",
+      "updatedAt": "2026-12-15T14:39:33Z",
       "closedAt": null,
-      "comments": []
+      "comments": [
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "I support a short non-normative paragraph. I work on agentids.org. It is an adjacent open protocol for agent identity. Each agent has an Ed25519 key pair.\n\nWe derive a did:key identifier from the public key. The did:key value is the canonical identifier of the agent. Point 2 works well for did:key. The confirmed key is the identifier, or it is not.\n\nNo resolution step is necessary. Point 3 depends on the DID method. The paragraph must say this. Resolvable methods can carry controller state.\n\nThe did:webvh and did:web methods are examples. They can show deactivation. They also need resolution to be available. The did:key method has no state.\n\nIt has no deactivation signal. It has no key rotation. A compromised key needs a new identifier. The agent is the same agent.\n\nThe sub value cannot stay the same. This fact conflicts with the continuity rule in Section 4. An authorization server needs a succession record for this case. The identifier cannot give that record.\n\nThe platform must give it. The authorization server can also keep its own record. Retirement has the same problem. The identifier cannot signal retirement.\n\nThis asymmetry is important. The method with simple key binding has no retirement signal. Implementers must not read DID as one single method. I also support point 1.\n\nWe key relying party records by issuer and agent together. We do this when the agent identifier looks global. Two issuers can assert the same sub value. I can draft the paragraph if it is useful.\n\nThe did:key derivation code is here. https://github.com/agentmessaging/agent-identity/blob/main/scripts/aid-helper.sh\n",
+          "createdAt": "2026-12-15T14:31:31Z",
+          "updatedAt": "2026-12-15T14:39:33Z"
+        }
+      ]
     },
     {
       "number": 37,
@@ -576,7 +680,7 @@
       "labels": [],
       "body": "> Assertions SHOULD be short-lived. The Authorization Server MUST NOT issue refresh tokens for this grant and SHOULD NOT issue access tokens that outlive the assertion by a significant period ([[RFC7521](https://pcarleton.github.io/draft-carleton-workload-authz-grant/draft-carleton-workload-authz-grant.html#RFC7521)], [Section 4.1](https://rfc-editor.org/rfc/rfc7521#section-4.1)).\n\nThis is a bit of a problem because it implies that access tokens should be nearly the same lifetime as the assertion. Claude issues 45-second assertions, which is fine, but then it sounds like the access tokens should last about that long as well. In practice nobody is going to issue a 60-second access token, and I don't think that's what we meant here either. \n\nIt would be helpful to add guidance on these lifetimes, and clarify the relationship between the assertion lifetime and access token lifetime.\n",
       "createdAt": "2026-12-11T22:07:07Z",
-      "updatedAt": "2026-12-11T22:23:55Z",
+      "updatedAt": "2026-12-15T14:40:23Z",
       "closedAt": null,
       "comments": [
         {
@@ -585,8 +689,146 @@
           "body": "Agree with this and must admit that, despite probably having some responsibility for it being in some places, I've never liked language that linked the lifetime of the *AG to the access token. I think what we want to say is not to issue access tokens with an absurdly long lifetime that might undermine the expectations of trust relationship. Not sure how to say that in spec text though. ",
           "createdAt": "2026-12-11T22:23:55Z",
           "updatedAt": "2026-12-11T22:23:55Z"
+        },
+        {
+          "author": "frmoretto",
+          "authorAssociation": "NONE",
+          "body": "+1 to both. A suggestion for the text, starting from the window the lifetimes leave open.\n\nIn my reading, a WAG assertion, like the 45-second ones mentioned above, is closer to a proof of identity at one moment than to a longer-lived grant, so the RFC 7521 Section 4.1 rationale fits less well here. What the lifetimes do bound is something else. The draft defines no revocation, so after the Workload Identity Provider stops issuing assertions for an Agent, the Agent can still redeem any unexpired assertion it holds and use the resulting access token until it expires. That is up to the remaining assertion lifetime plus the access token lifetime, the bound D10 in decision-log.md describes, which the current text does not state. A signal from the Workload Identity Provider that an Agent is retired would shorten this window; D10 keeps that as an open issue.\n\nPossible text for Section 5:\n\n> Assertions SHOULD be short-lived. The Authorization Server MUST NOT issue refresh tokens for this grant (RFC 7521, Section 4.1). This document defines no revocation, so after the Workload Identity Provider stops issuing assertions for an Agent, for example when the Agent is retired, the Agent can still obtain access tokens until its last assertion expires and use each of them until it expires. Authorization Servers SHOULD choose access token lifetimes with this window in mind.\n\nThat keeps the guidance on refresh tokens, drops the link to the assertion lifetime, and gives deployers a reason to pick a number.",
+          "createdAt": "2026-12-15T02:12:04Z",
+          "updatedAt": "2026-12-15T02:12:04Z"
+        },
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "Our design sets lifetimes from the revocation machinery. Implementation of the owner split is still pending. Person-owned agents have a maximum lifetime of 15 minutes. They have no refresh token.\n\nAudience is mandatory for those agents. Tenant-owned agents have a maximum lifetime of one hour. Introspection covers sensitive permissions for those agents. The residual window has two parts.\n\nThe first part is the remaining assertion lifetime. The second part is the access token lifetime. The window starts when the provider stops signing. A retirement signal can make the window shorter.\n\nIntrospection can also make it shorter. A 45 second access token is not practical for most services. Implementers will ignore that guidance. Ignored guidance has no value.\n\nThe draft must state the residual window. It must not mandate equal lifetimes. The lifetime rules are in our owner design. https://github.com/agentmessaging/agent-identity/blob/main/backlog/F016-agent-owner.md\n",
+          "createdAt": "2026-12-15T14:40:23Z",
+          "updatedAt": "2026-12-15T14:40:23Z"
         }
       ]
+    },
+    {
+      "number": 38,
+      "id": "I_kwDOTlTgBM8AAAABoHmO2g",
+      "title": "Agent attribution stops at the authorization server: let the resource server see the provider and Agent Identifier.",
+      "url": "https://github.com/pcarleton/draft-carleton-workload-authz-grant/issues/38",
+      "state": "OPEN",
+      "author": "shamiksaharcciit-oss",
+      "authorAssociation": "NONE",
+      "assignees": [],
+      "labels": [],
+      "body": "A concrete suggestion on downstream accountability, against -02.\n\n**Gap.** Section 1 motivates the grant by the loss of \"attribution of an individual\nagent's actions\" under shared credentials. But the Agent Identifier stops at the\nauthorization server: Section 5 and 6.2 leave the issued access token entirely to\nlocal policy, and nothing mentions introspection. A resource server that receives\nthe access token has no standard way to learn which agent it is serving, so the\nattribution the grant creates can't reach the place where actions happen or where\nthey are logged.\n\n**Suggestion.** Say how an AS that chooses to pass the identity on should do it:\n\n1. When an access token is issued for a WAG, the AS SHOULD make the agent's\n   identity available to the resource server, in the token itself (for JWT access\n   tokens, RFC 9068) or in the introspection response (RFC 7662).\n2. The identity is the pair, never `sub` alone: the matched Workload Identity\n   Provider's issuer identifier, the distinguishing tenant claim where the\n   registration uses one, and the Agent Identifier. This follows Section 4 (\"never\n   on its `sub` value alone\") and 6.1.\n3. Optionally the grant's `jti`, so a resource server's log line can be tied to\n   one grant. Useful mainly if the replay question in Section 9 settles on the AS\n   tracking `jti`.\n4. A sentence in Security Considerations that an AS SHOULD record the provider,\n   Agent Identifier and grant `jti` against each access token it issues, since\n   the draft defines no revocation and this record is what an operator would\n   act on.\n\nI'd leave the claim names to you. One caution: reusing the access token's own\n`sub` for the Agent Identifier would lose the issuer scoping unless the provider\ntravels with it, so a small structured claim may be safer than overloading `sub`.\n`nickname` should not be carried as an identifier, per Section 10.\n\n**Why I'm asking.** I work on open-source tools that record what an agent run did\nand what authorised each step, and I'm the author of draft-saha-stage-receipts.\nRecording `iss` + `sub` + `jti` on the agent side is easy; checking that record\nagainst what the resource side saw is only possible if the identity survives the\ntoken exchange. Without this, each deployment will invent its own claim for it.\n\n",
+      "createdAt": "2026-12-13T21:53:30Z",
+      "updatedAt": "2026-12-15T18:03:49Z",
+      "closedAt": null,
+      "comments": [
+        {
+          "author": "TakahikoKawasaki",
+          "authorAssociation": "NONE",
+          "body": "## Workload-Identifying Information in Introspection Responses and JWT Access Tokens\n\nBased on my reading of the WAG specification, introducing a new top-level property named `workload` whose value is a JSON object containing the following sub-properties should be sufficient to identify the workload. I have excluded `jti` here, as it is not workload-identifying information.\n\n| Sub-property | Description |\n|:--|:--|\n| `provider` | The issuer identifier of the Workload Identity Provider. This corresponds to the `iss` claim in the WAG assertion. This property is mandatory. |\n| `tenant` | The tenant identifier. If the Workload Identity Provider registration specifies a claim name to distinguish providers sharing the same issuer identifier, this property is mandatory; otherwise, it is `null` or omitted. This corresponds to the value of the named claim (e.g., `tenant`) in the WAG assertion. |\n| `identifier` | The workload identifier (also known as the agent identifier). This corresponds to the `sub` claim in the WAG assertion. This property is mandatory. |\n| `nickname` | The human-readable nickname of the workload. This corresponds to the `nickname` claim in the WAG assertion. This property is optional. |\n\nExample:\n\n```json\n\"workload\": {\n  \"provider\": \"https://acme.agents.platform.example\",\n  \"tenant\": null,\n  \"identifier\": \"agent/7f3d9as3\",\n  \"nickname\": \"Database Migration helper\"\n}\n```\n\nThe `workload` claim has not yet been registered in the IANA \"[JSON Web Token Claims](https://www.iana.org/assignments/jwt#claims)\" registry.",
+          "createdAt": "2026-12-14T22:56:35Z",
+          "updatedAt": "2026-12-14T22:56:35Z"
+        },
+        {
+          "author": "stafordtituss",
+          "authorAssociation": "NONE",
+          "body": "Ooh, this is nice and clean, thanks Takahiko! Agreed that jti doesn't belong inside `workload`, since it names the grant and not the agent.\n\nBut I'd still like it to reach the resource server somewhere, if the AS is willing. So the thing is, I work on AMEP, which checks afterwards from signed records whether an agent stayed within what it was allowed to do. When the resource server signs a record of what it did, `provider` plus the Agent Identifier tells us which agent acted, but not under which grant. If two grants for the same agent overlap, say one before a revocation and one after, that record can't be tied to the right one(well, unless the RS logs the token and the AS keeps the mapping). An optional grant `jti` next to `workload` would close that.\n\nWould that fit in this issue, or would you rather I open it separately?\n",
+          "createdAt": "2026-12-15T01:30:34Z",
+          "updatedAt": "2026-12-15T01:30:34Z"
+        },
+        {
+          "author": "TakahikoKawasaki",
+          "authorAssociation": "NONE",
+          "body": "@stafordtituss \nSince WAG uses a JWT (assertion) when granting authorization to AI agents and requires the `jti` claim, that `jti` claim can be used to identify the authorization. However, not all flows through which an AI agent obtains authorization necessarily use a JWT, and even when a JWT is used, the `jti` claim is not always mandatory.\n\nFor these reasons, if you want to design a generic mechanism to track authorizations granted to AI agents, it would be better to reconsider the approach of using the `jti` from a WAG assertion.\n\nIf you are only targeting WAG, tracking via the WAG assertion's `jti` is possible. However, it seems rather unlikely that industry specification authors will discuss, reach consensus on, and standardize a way to embed WAG `jti` information into an Introspection Response or a JWT Access Token. Even a method for embedding the `grant_type` used during the token request has still not been standardized (though vendor-specific implementations exist).\n\nWorkload-identifying information and grant-tracking information are separate concerns; while consensus on the former can likely be reached relatively quickly, reaching agreement on the latter will probably take months to years. Therefore, I believe it is best to handle them in separate issues.",
+          "createdAt": "2026-12-15T02:41:29Z",
+          "updatedAt": "2026-12-15T02:41:29Z"
+        },
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "Our verifier returns a structured principal. It has the issuer and the agent id. It has the address and the token jti. It has the scopes from the issuer.\n\nIt has local permissions after scope mapping. It has the local grant and the sponsor. The audit hook receives four values. It receives the issuer and the agent.\n\nIt receives the jti and the permissions. It never receives the token. The claim can also carry a sponsor reference. It can carry a grant reference.\n\nThe agent identity answers one question. The sponsor answers a later question. Who admitted the agent? What ceiling applied at admission?\n\nResource server logs must answer both questions. Keep nickname outside the structured claim. A person will use a claim value as a key. The specification text will not prevent that use.\n\nDisplay names need a separate field. That field must have a clear non-identifying name. The principal shape is in our verifier code. https://github.com/agentmessaging/agent-identity/blob/main/verifier/src/verifier.js\n",
+          "createdAt": "2026-12-15T14:40:20Z",
+          "updatedAt": "2026-12-15T14:40:20Z"
+        },
+        {
+          "author": "stafordtituss",
+          "authorAssociation": "NONE",
+          "body": "Ah gotcha, that makes a lot of sense, thanks Takahiko! So I'll keep this one to the workload info, and if grant tracking still seems worth it later, I'll open it as its own issue. And thanks Juan, the split between who the agent is and who admitted it is a really useful way to put it.\n",
+          "createdAt": "2026-12-15T18:03:49Z",
+          "updatedAt": "2026-12-15T18:03:49Z"
+        }
+      ]
+    },
+    {
+      "number": 39,
+      "id": "I_kwDOTlTgBM8AAAABoJKBEQ",
+      "title": "well-known path for Workload Identity Providers",
+      "url": "https://github.com/pcarleton/draft-carleton-workload-authz-grant/issues/39",
+      "state": "OPEN",
+      "author": "TakahikoKawasaki",
+      "authorAssociation": "NONE",
+      "assignees": [],
+      "labels": [],
+      "body": "[Section 6.1 (Issuer Keys)](https://www.ietf.org/archive/id/draft-carleton-workload-authz-grant-02.html#section-6.1) of draft 02 currently states:\n\n> the `jwks_uri` in metadata the issuer publishes under its issuer identifier ([[RFC8414](https://datatracker.ietf.org/doc/rfc8414/)], [Section 3](https://www.rfc-editor.org/rfc/rfc8414.html#section-3) or [[OIDC-DISCOVERY](https://openid.net/specs/openid-connect-discovery-1_0.html)]).\n\nThis suggests reusing the Authorization Server Metadata or OpenID Provider Metadata published at `/.well-known/oauth-authorization-server` or `/.well-known/openid-configuration`.\n\nHowever, since a Workload Identity Provider serves a fundamentally different role from an Authorization Server or an OpenID Provider, we should define a dedicated well-known path for Workload Identity Providers rather than repurposing existing ones\u2014for example:\n\n- `/.well-known/workload-identity-provider`",
+      "createdAt": "2026-12-14T00:01:28Z",
+      "updatedAt": "2026-12-15T14:39:34Z",
+      "closedAt": null,
+      "comments": [
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "We had a similar problem in agentids.org. I work on that protocol. Our issuer is per tenant under one shared host. The issuer identifier and the configured URL are different strings.\n\nWe reuse RFC 8414 metadata. We put a profile block in the document. The block name is aid_grant. Other profiles can use the same document.\n\nDiscovery works with this shape. Our shipped bug was issuer exactness. A client signed its proof over the configured base URL. The correct value was the issuer value in the metadata.\n\nA correct server answered invalid_proof. The text must state one rule clearly. The metadata issuer value must equal the registered issuer identifier. The client must check this value before it trusts a key.\n\nThe text must also name the useful metadata fields for a WIP. A WIP can publish grant_types_supported by error. It can also publish a token_endpoint value. A client can then treat the WIP as an authorization server.\n\nA profile block prevents this error. It needs no new well-known registration. A dedicated path is cleaner. It costs each client a second discovery rule.\n\nI can share our metadata shape if it helps. Our discovery code is here. https://github.com/agentmessaging/agent-identity/blob/main/scripts/aid-discover.sh\n",
+          "createdAt": "2026-12-15T14:39:34Z",
+          "updatedAt": "2026-12-15T14:39:34Z"
+        }
+      ]
+    },
+    {
+      "number": 40,
+      "id": "I_kwDOTlTgBM8AAAABovpCSw",
+      "title": "Clock skew: guidance for assertions with lifetimes under one minute",
+      "url": "https://github.com/pcarleton/draft-carleton-workload-authz-grant/issues/40",
+      "state": "OPEN",
+      "author": "jpelaez-23blocks",
+      "authorAssociation": "NONE",
+      "assignees": [],
+      "labels": [],
+      "body": "The draft requires short assertion lifetimes. Deployed issuers use lifetimes under one minute. The draft gives no clock skew guidance. Clock skew has a large effect at this scale.\n\nA skew allowance of 60 seconds can double the useful life of a 45 second assertion. A skew allowance of zero rejects valid assertions from platforms with small clock errors. Skew also changes replay retention. The replay store must keep a jti value for the assertion lifetime plus the skew allowance.\n\nA store with a shorter retention time opens a replay window. I work on agentids.org. It is an adjacent open protocol for agent identity. Our replay code keeps entries for maximum age plus clock skew.\n\nThe code is here. https://github.com/agentmessaging/agent-identity/blob/main/gateway/src/set.js Proposal: the draft states a maximum skew allowance. It states that iat and exp checks use the same allowance. It states that replay retention covers lifetime plus allowance.\n\nA value of 30 seconds is a reasonable start for discussion.",
+      "createdAt": "2026-12-15T14:44:14Z",
+      "updatedAt": "2026-12-15T14:44:14Z",
+      "closedAt": null,
+      "comments": []
+    },
+    {
+      "number": 41,
+      "id": "I_kwDOTlTgBM8AAAABovpEJw",
+      "title": "Privacy: one sub value at every authorization server enables correlation",
+      "url": "https://github.com/pcarleton/draft-carleton-workload-authz-grant/issues/41",
+      "state": "OPEN",
+      "author": "jpelaez-23blocks",
+      "authorAssociation": "NONE",
+      "assignees": [],
+      "labels": [],
+      "body": "The identity model gives one sub value to an agent under one Workload Identity Provider. The agent presents the same sub value to each authorization server. Each server can record the same identifier. Two servers can join their records with that identifier.\n\nA data broker can also join records after a breach. The join shows each service that the agent used. For a personal agent, the join can show activity of the person. OpenID Connect has a pairwise subject type for this problem.\n\nThe provider gives a different sub value to each client. Records stay separate between clients. I work on agentids.org. It is an adjacent open protocol for agent identity.\n\nOur agent address is global by design. Messaging needs a stable address. Authorization has a different need. A token audience needs a stable record for one service.\n\nIt does not need the same identifier at other services. Proposal: the draft allows a pairwise sub value per authorization server. The platform derives the value from the agent and the audience. Continuity rules apply to the pairwise value.\n\nThe security section names the correlation risk.",
+      "createdAt": "2026-12-15T14:44:15Z",
+      "updatedAt": "2026-12-15T14:44:15Z",
+      "closedAt": null,
+      "comments": []
+    },
+    {
+      "number": 42,
+      "id": "I_kwDOTlTgBM8AAAABovpGWA",
+      "title": "Add positive and negative test vectors for assertion validation",
+      "url": "https://github.com/pcarleton/draft-carleton-workload-authz-grant/issues/42",
+      "state": "OPEN",
+      "author": "jpelaez-23blocks",
+      "authorAssociation": "NONE",
+      "assignees": [],
+      "labels": [],
+      "body": "Implementers must make the same accept and reject decisions. The draft has many rejection rules. Examples are typ mismatch, issuer mismatch, tenant claim mismatch, audience mismatch, expired assertion and replayed jti. Test vectors make these rules checkable.\n\nEach vector needs a registration record. Each vector needs an assertion. Each vector needs an expected result. Negative vectors matter most.\n\nA permissive implementation passes positive tests and fails in production. I work on agentids.org. It is an adjacent open protocol for agent identity. Our verifier has 42 tests.\n\nSeveral tests exist because a real issuer sent a value that our code accepted in error. The tests are here. https://github.com/agentmessaging/agent-identity/blob/main/verifier/test/verifier.test.js Proposal: the repository holds a vectors file in JSON form. The draft links to the file in an appendix.\n\nEditors add a vector when an issue settles a rejection rule.",
+      "createdAt": "2026-12-15T14:44:17Z",
+      "updatedAt": "2026-12-15T14:44:17Z",
+      "closedAt": null,
+      "comments": []
     }
   ],
   "pulls": [
@@ -2012,7 +2254,7 @@
       "labels": [],
       "body": "Follow-up to #12, which dropped the unfinished example from -01.\r\n\r\nAdds the example back as a bulleted list under Permissions, marked non-normative, with the two references it cites (RFC 9068, RFC 7643).",
       "createdAt": "2026-09-22T17:31:37Z",
-      "updatedAt": "2026-10-30T16:53:45Z",
+      "updatedAt": "2026-12-15T14:44:47Z",
       "baseRepository": "pcarleton/draft-carleton-workload-authz-grant",
       "baseRefName": "main",
       "baseRefOid": "5569960c75457fef08d35f39e84f31d9ff3d031e",
@@ -2023,7 +2265,15 @@
       "mergedAt": null,
       "mergedBy": null,
       "mergeCommit": null,
-      "comments": [],
+      "comments": [
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "I can offer a concrete shape for the example. I work on\nagentids.org. It is an adjacent open protocol for agent identity.\nOur verifier holds the permission policy in registration config.\n\nThe policy has three parts. A scope map translates issuer scopes\nto local permissions. A grant list admits external agents. Each\ngrant names a sponsor and a permission ceiling.\n\n```js\n{\n  issuer: \"https://identity.example.com/issuers/acme\",\n  audience: [\"acme-api\"],\n  scopeMap: {\n    \"files:read\": [\"docs.read\"],\n    \"tickets:write\": [\"tickets.write\"]\n  },\n  grants: [{\n    agent: \"agent-123\",\n    sponsor: \"maria@example.com\",\n    ceiling: [\"docs.read\"]\n  }]\n}\n```\n\nThree rules make the example safe to copy. An unmapped scope\ngrants nothing. The ceiling can only narrow the mapped\npermissions. The default decision is deny.\n\nThe example must show a refusal case. An agent with tickets:write\nscope and a docs.read ceiling receives docs.read only. That case\nteaches the ceiling rule. A success case alone teaches only the\nmap.\n\nOur policy code is here.\nhttps://github.com/agentmessaging/agent-identity/blob/main/verifier/src/policy.js\n",
+          "createdAt": "2026-12-15T14:44:47Z",
+          "updatedAt": "2026-12-15T14:44:47Z"
+        }
+      ],
       "reviews": [
         {
           "id": "PRR_kwDOTlTgBM8AAAABVKANrA",
