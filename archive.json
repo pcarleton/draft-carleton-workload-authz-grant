@@ -1,6 +1,6 @@
 {
   "magic": "E!vIA5L86J2I",
-  "timestamp": "2026-12-15T18:55:20.405971+00:00",
+  "timestamp": "2026-12-17T05:05:42.313375+00:00",
   "repo": "pcarleton/draft-carleton-workload-authz-grant",
   "labels": [
     {
@@ -315,7 +315,7 @@
       "labels": [],
       "body": "AS's accept an Agent on its first assertion, this leaves a question of: who in the authorization server's organization answers for an Agent, and how is that established without an administrator?\n\nThe point of the Agent acting as itself is that access survives org changes (the person who set it up leaves, nothing breaks). Tying it to one person brings that fragility back; not tying it to anyone leaves the resource side with a potential gap in terms of audit and compliance.\n\nSome options to consider, although not clear they need to be specified in this document:\n1. Implicit from a Platform claim (e.g. team \u2192 that team's responsible person).\n2. Adoption on first use by any user. No access until a user takes it on. One extra interaction, still self-service; still has the hand-off problem when that user changes teams or leaves.\n3. An owner claim from the Platform. Simple on the wire, but the value is from the Platform's domain and the authorization server likely can't map it to one of its users.\n\nDoes the document need more than the open issue here, and if so, mechanism (2/3) or guidance (1)?",
       "createdAt": "2026-09-11T10:56:06Z",
-      "updatedAt": "2026-12-15T14:47:17Z",
+      "updatedAt": "2026-12-16T05:47:30Z",
       "closedAt": null,
       "comments": [
         {
@@ -408,6 +408,20 @@
           "body": "Checked your policy.js: sponsor is a required field on the Grant, the ceiling can only narrow issuer scopes, and the default is deny. That is a fourth answer to the options in the issue body, and the strongest one here: not adoption on first use, not a platform owner claim the AS cannot map to its own people, but an admission record the AS writes itself at grant time, naming a person in its own org.\n\nOne thing the guidance should pin down beyond the field list: what the record has to let someone check later. A sponsor field proves a name was recorded. It does not prove the grant that person approved is the grant the agent actually ran under, once the sponsor has changed teams and the config has been edited twice. The record should bind the sponsor to the exact ceiling and expiry they approved, in a form a third party can recompute after the fact, not just read while the config is still warm.\n\nYour conversion case is where this bites. Person-owned becomes tenant-owned, registration unchanged, audit record written. If that record cannot be checked against the original grant, the trail has a seam at exactly the moment accountability changes hands. Two records, one chain, each checkable against the other, and the conversion stops being a gap.\n\nConcrete shape for the guidance: issuer, agent, sponsor, ceiling, expiry, decision, time, plus a digest of the grant as approved. Everything else can stay local policy.\n",
           "createdAt": "2026-12-15T14:47:17Z",
           "updatedAt": "2026-12-15T14:47:17Z"
+        },
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "@zambodotdev Agreed. A sponsor name alone proves little. The record must bind the sponsor to the exact grant terms.\n\nOur proposal is a hash. The AS writes the grant record in one canonical form. The form holds the issuer, the agent, the sponsor, the ceiling and the expiry. The AS computes a SHA-256 hash of that form. Each audit entry for the agent carries the hash.\n\nA config edit then shows at once. The new terms produce a new hash. Old audit entries keep the old hash. A third party can recompute the hash from the archived record. The check needs no trust in the current config.\n\nOne guidance sentence can state the rule. The admission record must let a third party verify later which ceiling and expiry the sponsor approved. The hash is one way. The requirement is the binding, not the mechanism.\n\nThe grant shape lives in the verifier policy code: https://github.com/agentmessaging/agent-identity/blob/main/verifier/src/policy.js",
+          "createdAt": "2026-12-16T01:39:49Z",
+          "updatedAt": "2026-12-16T01:39:49Z"
+        },
+        {
+          "author": "maxchop",
+          "authorAssociation": "NONE",
+          "body": "@jpelaez-23blocks the hash catches a config edit but it can't show the sponsor agreed to the terms because the AS wrote both the record and the hash. If the sponsor signs the hash themselves (a WebAuthn assertion with the hash as the challenge works) anyone can check it later against their key, as long as it's clear which key is theirs.\n\nCheers",
+          "createdAt": "2026-12-16T05:47:30Z",
+          "updatedAt": "2026-12-16T05:47:30Z"
         }
       ]
     },
@@ -577,7 +591,7 @@
       "labels": [],
       "body": "Section 9 lists as open whether AS-side `jti` replay rejection is required or stays optional as in RFC 7523 section 3.\n\nData point from an implementation: we'd like it to be a MUST, bounded by the assertion's own lifetime.\n\n- A WAG is a bearer assertion presented without client authentication, so `aud`, a short `exp` and single use are the only things limiting a stolen grant. Single use is the only one of the three that stops reuse within the window.\n- Deployed lifetimes differ a lot. Claude Managed Agents grants live at most 45 seconds, but Claude Tag grants live 600 seconds. A 10-minute replayable bearer credential is a large window.\n- The cost is small and bounded: the AS stores each `jti` (scoped to the matched registration, per section 6.1) until `exp` plus allowed skew. `jti` is already REQUIRED on the issuer side, so no issuer change is needed.\n- Optional replay rejection also makes deployments disagree. The Claude Managed Agents profile already tells ASes to reject a reused `jti`.\n\nSuggested text: \"The Authorization Server MUST reject an assertion whose `jti` it has already accepted under the same registration, for at least the assertion's remaining validity plus any clock skew it allows.\"\n\nRelated: a SHOULD-level upper bound on `exp - iat` (or a statement that an AS MAY refuse assertions whose lifetime exceeds a configured maximum) would make the replay store's size predictable.\n",
       "createdAt": "2026-12-08T20:12:53Z",
-      "updatedAt": "2026-12-15T14:40:24Z",
+      "updatedAt": "2026-12-16T11:41:05Z",
       "closedAt": null,
       "comments": [
         {
@@ -593,6 +607,13 @@
           "body": "I support the MUST requirement. I also support the addition about store loss. We built replay checks for signed event tokens. The cache key has the issuer and the jti.\n\nEntries stay for the maximum age plus clock skew. The code removes expired entries only. Restart is the case that implementers miss. Memory state disappears at restart.\n\nThe replay window opens again. The store must be durable and shared. The other option is a rejection rule. The server rejects assertions from before the loss.\n\nThe text must select one option. Our replay cache code is here. https://github.com/agentmessaging/agent-identity/blob/main/gateway/src/set.js\n",
           "createdAt": "2026-12-15T14:40:24Z",
           "updatedAt": "2026-12-15T14:40:24Z"
+        },
+        {
+          "author": "AngeYobo",
+          "authorAssociation": "NONE",
+          "body": "@jpelaez-23blocks thanks, and agreed that restart is the case people miss. On \"select one option\": the text above does pick one for state loss, the rejection rule (after losing replay state at T, reject any assertion with iat no later than T plus the allowed skew), so durability isn't required. \n\nSharing is a separate requirement, not an alternative to it: the rejection rule doesn't help when two instances each hold their own store, and in the model per-instance stores give a second acceptance even with no loss at all.",
+          "createdAt": "2026-12-16T11:41:05Z",
+          "updatedAt": "2026-12-16T11:41:05Z"
         }
       ]
     },
@@ -656,7 +677,7 @@
       "labels": [],
       "body": "We maintain [Agent-DID](https://github.com/edisonduran/agent-did), an open-source identity layer for agents (`did:webvh`, Ed25519, RFC 9421 request signatures). Some deployments will want the Agent Identifier to be one the agent's controller publishes, not one minted by the Platform, so the same agent keeps one identifier across Platforms. Section 4 already allows this: a DID is unique, never reassigned and case-sensitive. Three notes from that use, each tied to an open issue:\n\n1. **A global-looking `sub` is still the Platform's word (#19).** Two registered WIPs can both assert `sub: did:webvh:...:agent-1`. The rule to key records on (WIP, `sub`) therefore still applies when `sub` looks globally unique. A sentence saying so might prevent an AS from merging the two.\n\n2. **Key binding can check it (#20, #35).** With the key-bound profile outlined in #20 (`cnf.jkt` plus a DPoP proof at the token endpoint), an AS that understands the identifier scheme could also check that the confirmed key is one the identifier's controller publishes (for a DID, a key under `authentication` in the resolved document). The proof key never becomes an assertion-verification key; the WIP signature is verified exactly as today. An AS that does not understand the scheme applies the profile as written. This needs no new claim.\n\n3. **Retirement from the identifier, not only from the Platform (#18).** When the identifier has a resolvable state (a `did:webvh` log can mark the DID deactivated), the AS has a source for \"this identifier is permanently done\" that the Platform does not control. Like the epoch option, it needs no push from the Platform. Unlike it, it depends on resolution being available.\n\nWould a short non-normative paragraph on Agent Identifiers that can be verified outside the Platform fit in Security Considerations, or in the key-binding section #35 proposes? I can draft the text.\n",
       "createdAt": "2026-12-10T01:10:41Z",
-      "updatedAt": "2026-12-15T14:39:33Z",
+      "updatedAt": "2026-12-16T03:48:14Z",
       "closedAt": null,
       "comments": [
         {
@@ -665,6 +686,27 @@
           "body": "I support a short non-normative paragraph. I work on agentids.org. It is an adjacent open protocol for agent identity. Each agent has an Ed25519 key pair.\n\nWe derive a did:key identifier from the public key. The did:key value is the canonical identifier of the agent. Point 2 works well for did:key. The confirmed key is the identifier, or it is not.\n\nNo resolution step is necessary. Point 3 depends on the DID method. The paragraph must say this. Resolvable methods can carry controller state.\n\nThe did:webvh and did:web methods are examples. They can show deactivation. They also need resolution to be available. The did:key method has no state.\n\nIt has no deactivation signal. It has no key rotation. A compromised key needs a new identifier. The agent is the same agent.\n\nThe sub value cannot stay the same. This fact conflicts with the continuity rule in Section 4. An authorization server needs a succession record for this case. The identifier cannot give that record.\n\nThe platform must give it. The authorization server can also keep its own record. Retirement has the same problem. The identifier cannot signal retirement.\n\nThis asymmetry is important. The method with simple key binding has no retirement signal. Implementers must not read DID as one single method. I also support point 1.\n\nWe key relying party records by issuer and agent together. We do this when the agent identifier looks global. Two issuers can assert the same sub value. I can draft the paragraph if it is useful.\n\nThe did:key derivation code is here. https://github.com/agentmessaging/agent-identity/blob/main/scripts/aid-helper.sh\n",
           "createdAt": "2026-12-15T14:31:31Z",
           "updatedAt": "2026-12-15T14:39:33Z"
+        },
+        {
+          "author": "edisonduran",
+          "authorAssociation": "NONE",
+          "body": "\nThanks @jpelaez-23blocks, that is the gap in my point 3. Agreed: the paragraph should talk about identifier methods, not treat \"DID\" as one thing.\n\nSplit the way you describe it:\n\n- **Key binding (point 2)** works for any method. With `did:key` the check is a comparison: the confirmed key is the identifier or it is not. With a resolvable method it needs resolution.\n- **Continuity and retirement (point 3)** come from the identifier only when the method carries state. `did:webvh` can rotate keys under the same DID and mark the DID deactivated in its log. `did:key` can do neither: a new key means a new identifier, so the link between the old and the new `sub`, and the retirement signal, have to come from the Platform or from the AS's own records.\n- **Keying records on (WIP, `sub`) (point 1)** holds in both cases, as you already do.\n\nA rough sketch, to go wherever the authors prefer (Security Considerations, or the key-binding section from #35):\n\n> An Agent Identifier can be one that is verifiable outside the Platform, such as a Decentralized Identifier. It is still asserted by the WIP, and an AS keys its records on the WIP and the `sub` together. When the assertion is key-bound, an AS that supports the identifier's method can also check that the confirmed key is one the identifier's controller publishes: for a self-certifying method such as `did:key` this is a direct comparison, for other methods it requires resolution. Methods also differ in the state they carry. Some, such as `did:webvh`, let the controller rotate keys under the same identifier and mark it deactivated, which gives the AS a retirement signal the Platform does not control, but only while resolution is available. Others, such as `did:key`, carry no state: a new key produces a new identifier, and both the continuity between the old and the new identifier and the retirement of either one must come from the Platform or from the AS's own records.\n\nHappy to turn this into a PR once @pcarleton says whether it fits and where. Your review of the `did:key` parts would be welcome.\n",
+          "createdAt": "2026-12-15T23:04:22Z",
+          "updatedAt": "2026-12-15T23:04:22Z"
+        },
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "@edisonduran The sketch matches our position. One addition covers the did:key succession case.\n\nThe Platform can sign a succession record. The record names the old sub, the new sub and the time of the change. The AS stores the record with its local grant. The grant then moves to the new sub by an explicit act. No silent link forms between two identifiers.\n\nThe same record shape covers retirement. A retirement record names the sub and the end time. The AS keeps the sub reserved after that time. A later agent with the same sub gets no grant.\n\nWe can draft the non-normative paragraph on that basis. It will separate key binding from continuity, as your sketch does. It will name did:key as the binding-only case. It will leave method choice to the Platform.\n\nOur did:key derivation lives here: https://github.com/agentmessaging/agent-identity/blob/main/scripts/aid-helper.sh",
+          "createdAt": "2026-12-16T01:39:50Z",
+          "updatedAt": "2026-12-16T01:39:50Z"
+        },
+        {
+          "author": "edisonduran",
+          "authorAssociation": "NONE",
+          "body": "\n@jpelaez-23blocks thanks, glad the sketch works for you. Go ahead and draft it; I'll review. Please keep both examples (`did:key` as the binding-only case, `did:webvh` as a method that carries rotation and deactivation) so the contrast stays visible.\n\nOn the succession record, I would keep it out of this paragraph:\n\n- Section 4 already says the Agent Identifier is immutable and MUST NOT be reassigned. So a `sub` stays reserved after retirement without a new record, and under `did:key` a new key is a new Agent as far as the AS can tell. The paragraph can say that and stop there.\n- A Platform-signed record that moves a grant from one `sub` to another is a new mechanism with its own trust questions (who may sign it, how the AS learns of it). That fits better in #18, next to the retirement options already listed there.\n\nEither way, it's probably best to wait for @pcarleton to say whether the paragraph fits before opening a PR.\n",
+          "createdAt": "2026-12-16T03:48:13Z",
+          "updatedAt": "2026-12-16T03:48:13Z"
         }
       ]
     },
@@ -827,6 +869,22 @@
       "body": "Implementers must make the same accept and reject decisions. The draft has many rejection rules. Examples are typ mismatch, issuer mismatch, tenant claim mismatch, audience mismatch, expired assertion and replayed jti. Test vectors make these rules checkable.\n\nEach vector needs a registration record. Each vector needs an assertion. Each vector needs an expected result. Negative vectors matter most.\n\nA permissive implementation passes positive tests and fails in production. I work on agentids.org. It is an adjacent open protocol for agent identity. Our verifier has 42 tests.\n\nSeveral tests exist because a real issuer sent a value that our code accepted in error. The tests are here. https://github.com/agentmessaging/agent-identity/blob/main/verifier/test/verifier.test.js Proposal: the repository holds a vectors file in JSON form. The draft links to the file in an appendix.\n\nEditors add a vector when an issue settles a rejection rule.",
       "createdAt": "2026-12-15T14:44:17Z",
       "updatedAt": "2026-12-15T14:44:17Z",
+      "closedAt": null,
+      "comments": []
+    },
+    {
+      "number": 43,
+      "id": "I_kwDOTlTgBM8AAAABo8ryOw",
+      "title": "Authorization Claims",
+      "url": "https://github.com/pcarleton/draft-carleton-workload-authz-grant/issues/43",
+      "state": "OPEN",
+      "author": "TakahikoKawasaki",
+      "authorAssociation": "NONE",
+      "assignees": [],
+      "labels": [],
+      "body": "I believe the \"Permissions\" section was included in anticipation of demand for permissions. In the \"Permissions Example\" subsection, the `roles` claim is given as an example, and the intended use cases are thoroughly explained. Furthermore, the inclusion of `roles` in the example provided in the \"JWT Syntax\" section suggests a high demand for permissions. However, because the specification does not define how the `roles` claim should be handled, there is a concern that interoperability issues may arise in the future.\n\nTherefore, I suggest defining how to handle the `roles`, `groups`, and `entitlements` claims, which [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068.html) (JWT Access Tokens) registered as authorization claims in the [IANA JSON Web Token Claims registry](https://www.rfc-editor.org/rfc/rfc9068.html). Below is a draft proposal for standardizing this:\n\n-----\n\n### Authorization Claims\n\nA Workload Identity Provider MAY include the `roles`, `groups`, and `entitlements` claims\u2014registered as authorization claims in the IANA JSON Web Token Claims registry by RFC 9068\u2014in a WAG assertion. However, when including these claims, it MUST follow the rules below, in accordance with Section 2.4 of RFC 7643:\n\n- The claim value MUST be a JSON array.\n- The type of the array elements MUST be either a JSON string or a JSON object.\n- If an element is a JSON object, that JSON object MUST contain a `value` property, and the value of that property MUST be a JSON string.\n\nBelow is an example of including the `roles` and `groups` claims in a WAG assertion:\n\n```json\n\"roles\": [ \"role1\" ],\n\"groups\": [ { \"value\": \"group1\" } ],\n```\n\nIt is RECOMMENDED that the Authorization Server associate the information specified in these claims with the access token it issues.\n\nIf associated, and if the access token is in JWT format, this information SHOULD be embedded in the JWT payload using the same claim names. Furthermore, regardless of the access token format, this information SHOULD be embedded as top-level properties with the same names in the response returned by the introspection endpoint (RFC 7662).\n\nWhen embedding this information as claims in a JWT access token or as properties in an introspection response, the values SHOULD be JSON arrays. The types of the array elements SHOULD follow the same constraints imposed on the WAG assertion\u2014that is, either a JSON string or a JSON object containing a `value` property. However, even if the type in the WAG assertion was a JSON object, it is RECOMMENDED to represent it as a JSON string when presenting it as access token information. Specifically, it is RECOMMENDED to use the value of the JSON object's `value` property as the value of the array element. This recommendation is intended to reduce the implementation burden on resource servers referencing the access token information.\n\nBelow is an example of representing `roles` and `groups` as access token information. Note that while the element type of the `groups` array in the WAG assertion payload example above was a JSON object, it is a JSON string in the example below:\n\n```json\n\"roles\": [ \"role1\" ],\n\"groups\": [ \"group1\" ],\n```\n",
+      "createdAt": "2026-12-16T03:27:55Z",
+      "updatedAt": "2026-12-16T03:27:55Z",
       "closedAt": null,
       "comments": []
     }
@@ -2942,7 +3000,7 @@
       "labels": [],
       "body": "Proposed text for #29. Adds an informative section showing the WAG as the actor_token in a token exchange when an Agent acts for a principal, how the AS validates it, what the issued token's act names, key binding, and what the AS can record for a later dispute (#13). The abstract sentence on delegation now points to it. No normative changes.",
       "createdAt": "2026-12-04T05:12:08Z",
-      "updatedAt": "2026-12-09T16:41:12Z",
+      "updatedAt": "2026-12-17T00:23:09Z",
       "baseRepository": "pcarleton/draft-carleton-workload-authz-grant",
       "baseRefName": "main",
       "baseRefOid": "85437ecb4fdb4af1a8558aacdcd90b41c5b8048f",
@@ -2967,6 +3025,13 @@
           "body": "Thanks for writing this up. The single-hop composition reads cleanly.\r\n\r\nOne gap appears as soon as an Agent delegates to another Agent, which is common on agent platforms (an orchestrator handing one step to a worker):\r\n\r\n1. **Chains are recorded but can't be enforced.** If the worker exchanges the orchestrator's delegated token as `subject_token` with its own WAG as `actor_token`, the issued token nests `act` claims. RFC 8693 \u00a74.1 says prior actors in nested `act` claims are informational only and not used in access control decisions. An AS or RS can log the chain, but it can't refuse a call because a hop came from an untrusted Workload Identity Provider or because the chain is deeper than policy allows.\r\n2. **No narrowing rule per hop.** Nothing says the token issued at one hop must not exceed the scope of the subject token it was exchanged from. A sentence that the AS SHOULD grant no more than the subject token's scope, intersected with what policy allows the actor, would close that.\r\n3. **Issuer at every level.** Section 4 keys Agents on issuer plus `sub`, and the PR puts both in the top-level `act`. Saying the same for every nested level keeps chains unambiguous when hops cross platforms.\r\n\r\nIs the intent to leave chains entirely to DELEGATOR-BOUND, or would a short note here be welcome? Happy to draft text.",
           "createdAt": "2026-12-09T16:41:12Z",
           "updatedAt": "2026-12-09T16:41:12Z"
+        },
+        {
+          "author": "Spectorian",
+          "authorAssociation": "NONE",
+          "body": "The `actor_token` / `subject_token` example matches a use case we\u2019ve been working through in CoSAI\u2019s Open Delegation & Identity Standard (ODIS). Two people ask the same agent to read the same ticket, but only one has access. WAG identifies the agent. An [ODIS Delegation Record](https://github.com/cosai-oasis/ws4-odis/blob/main/RFCs/ODIS.md#63-delegation-record) ties the requesting principal\u2019s grant to that agent, the permitted action, and the target resource.\r\n\r\nWould you welcome a short paragraph in the *Composition with Delegation* section using ODIS to illustrate that check? Happy to draft it for review.\r\n\r\ncc @SnikSec",
+          "createdAt": "2026-12-17T00:23:09Z",
+          "updatedAt": "2026-12-17T00:23:09Z"
         }
       ],
       "reviews": []
