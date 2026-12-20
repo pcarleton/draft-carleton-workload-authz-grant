@@ -1,6 +1,6 @@
 {
   "magic": "E!vIA5L86J2I",
-  "timestamp": "2026-12-17T05:05:42.313375+00:00",
+  "timestamp": "2026-12-20T04:09:12.427301+00:00",
   "repo": "pcarleton/draft-carleton-workload-authz-grant",
   "labels": [
     {
@@ -93,7 +93,7 @@
       "labels": [],
       "body": "We want:\n* A small set of claims that are common among implementations (target: max of 3)\n* extensibility to add more claims if a platform and resource want\n* Clearly specify which claims can be trusted for policy decisions, and clarify that others cannot\n* ability to re-use existing authz modeling where appropriate (i.e. I want this agent to have the same permissions as humans on this team)\n\nThe leading candidate is `roles`, `groups` and `entitlements` from https://datatracker.ietf.org/doc/html/rfc7643#section-4.1.2 / https://datatracker.ietf.org/doc/html/rfc9068#section-2.2.3.1\n\nIf that does end up being what we do, we need to:\n* play out an example of the agent platform giving claims like roles / groups if they're not specific to the platform\n* decide whether they need to be namespaced by FQDN (or if issuer namespacing is sufficient)\n* explain relationship to #3 ",
       "createdAt": "2026-08-14T16:12:42Z",
-      "updatedAt": "2026-12-15T14:40:26Z",
+      "updatedAt": "2026-12-19T20:51:21Z",
       "closedAt": null,
       "comments": [
         {
@@ -172,6 +172,13 @@
           "body": "The mapping rule made claims safe for us. Issuer scopes are input. The relying party maps scopes to local permissions. It uses its own mapping table.\n\nAn unmapped scope grants nothing. A local ceiling can only narrow permissions. The groups claim can work with this rule. Values are opaque strings.\n\nValues have scope from issuer and tenant. A standard name without a mapping rule invites merge errors. Two issuers can use the same group name. The name can have different meanings.\n\nSelect one claim name if the draft needs one. I select groups. Define groups as an assertion. Do not define groups as a permission.\n\nPut the normative text on the mapping rule. The mapping code is here. https://github.com/agentmessaging/agent-identity/blob/main/verifier/src/policy.js\n",
           "createdAt": "2026-12-15T14:40:26Z",
           "updatedAt": "2026-12-15T14:40:26Z"
+        },
+        {
+          "author": "JairoACadena",
+          "authorAssociation": "NONE",
+          "body": "A candidate for the optional set that is not a role, a group or an identifier: how this run of the Agent was started.\n\nThe Platform launches the Agent, so it observes this directly. A closed set of values is enough:\n\n- a person started it at the Platform,\n- a preconfigured trigger started it (a timer or an event rule that was set up before the run), or\n- other software started it, including the Agent itself.\n\nWhy it fits what this issue asks for:\n\n- It is common to every Platform. Not every Platform has roles, but every run has a start.\n- It means the same thing across trust boundaries, which `roles` and `groups` do not.\n- It names nobody and exposes no compute detail, so the concern raised above about instance identifiers does not apply.\n- It passes the platform-asserted test discussed above only if the Platform sets it from what it observed and a customer cannot set it. The text would have to say so.\n\nIt is still the Platform's word, as was said in #13 about a launcher claim. So the rule for the Authorization Server has to be one-way: the value can lead it to grant less or to require more, never to grant more. \"A person started it\" is then worth nothing by itself, and the other two values are safe to act on because they only restrict.\n\nRelation to other work: my individual draft in OAuth, [draft-cadena-oauth-task-basis-01](https://datatracker.ietf.org/doc/draft-cadena-oauth-task-basis/), defines the matching fact on the access token (\"human\", \"schedule\", \"agent\"). There, a statement by another party that a person asked for the work never gives \"human\", for the same one-way reason. It lets a server report \"schedule\" when the request carries evidence, which the server verifies, that a preconfigured trigger fired, and it leaves the format of that evidence open. A claim here would be that evidence, and the Workload Identity Provider registration would be where the server decides to rely on it. The server would take it for the first token of a run only, so that work the Agent starts by itself during the run is not reported as scheduled.\n\nIt also answers \"the instance Bob started vs the one Jim started\" at the level of what kind of start it was. Who started it belongs to the delegation composition in #29.\n\nI am not attached to a name or to the exact values.",
+          "createdAt": "2026-12-19T20:51:21Z",
+          "updatedAt": "2026-12-19T20:51:21Z"
         }
       ]
     },
@@ -315,7 +322,7 @@
       "labels": [],
       "body": "AS's accept an Agent on its first assertion, this leaves a question of: who in the authorization server's organization answers for an Agent, and how is that established without an administrator?\n\nThe point of the Agent acting as itself is that access survives org changes (the person who set it up leaves, nothing breaks). Tying it to one person brings that fragility back; not tying it to anyone leaves the resource side with a potential gap in terms of audit and compliance.\n\nSome options to consider, although not clear they need to be specified in this document:\n1. Implicit from a Platform claim (e.g. team \u2192 that team's responsible person).\n2. Adoption on first use by any user. No access until a user takes it on. One extra interaction, still self-service; still has the hand-off problem when that user changes teams or leaves.\n3. An owner claim from the Platform. Simple on the wire, but the value is from the Platform's domain and the authorization server likely can't map it to one of its users.\n\nDoes the document need more than the open issue here, and if so, mechanism (2/3) or guidance (1)?",
       "createdAt": "2026-09-11T10:56:06Z",
-      "updatedAt": "2026-12-16T05:47:30Z",
+      "updatedAt": "2026-12-17T16:28:13Z",
       "closedAt": null,
       "comments": [
         {
@@ -422,6 +429,13 @@
           "body": "@jpelaez-23blocks the hash catches a config edit but it can't show the sponsor agreed to the terms because the AS wrote both the record and the hash. If the sponsor signs the hash themselves (a WebAuthn assertion with the hash as the challenge works) anyone can check it later against their key, as long as it's clear which key is theirs.\n\nCheers",
           "createdAt": "2026-12-16T05:47:30Z",
           "updatedAt": "2026-12-16T05:47:30Z"
+        },
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "@maxchop You are right. The hash alone does not prove sponsor agreement. The Authorization Server writes the record. The same server computes the hash. The pair proves only internal consistency.\n\nThe sponsor must sign the hash. Your WebAuthn shape works. The hash is the challenge. The assertion is the proof. A third party checks the assertion against the sponsor key. The check needs no trust in the server.\n\nOne rule must come first. The record must name the sponsor key. Key identity is the hard part. The signature is the easy part.\n\nOur proposal is now two parts. The audit entry carries the grant hash. The admission record carries the sponsor signature over that hash. The guidance sentence can state both parts. The record must let a third party verify which terms the sponsor approved.\n\nThe grant hash code is here: https://github.com/agentmessaging/agent-identity/blob/main/verifier/src/policy.js",
+          "createdAt": "2026-12-17T16:28:13Z",
+          "updatedAt": "2026-12-17T16:28:13Z"
         }
       ]
     },
@@ -544,7 +558,7 @@
       "labels": [],
       "body": "The abstract says the grant \"is intended to compose with delegation mechanisms in which the workload is the actor\", and several replies to the call for adoption asked to see that composition (Flemming, Francesco, Marc and myself).\n\nWe need something in the draft along the following lines, The composition where the WAG is the actor_token in a token exchange (RFC 8693), and the subject_token refers to the principal the workload acts for.\n\nIt needs to address , AS validation of WAG, issued token's binding to the actor's key and what AS records needs to be conserver in the case of resolving later disputes , for example\n",
       "createdAt": "2026-12-04T05:02:10Z",
-      "updatedAt": "2026-12-15T18:29:38Z",
+      "updatedAt": "2026-12-19T04:43:45Z",
       "closedAt": null,
       "comments": [
         {
@@ -560,6 +574,13 @@
           "body": "I think this issue is asking for the `sub` to be the human value, if one is present, and `act` is for the workload. Should there not be a human present then `sub` is the defacto claim for the workload. This should satisfy OBO WAG\u2019s for assistive Agents or tools (i.e.) Claude Desktop)",
           "createdAt": "2026-12-15T18:29:38Z",
           "updatedAt": "2026-12-15T18:29:38Z"
+        },
+        {
+          "author": "JairoACadena",
+          "authorAssociation": "NONE",
+          "body": "PR #30 says who the actor is and what the server can record. One thing the issued token still does not show is whether the principal took part in starting this piece of work.\n\nTwo requests give the same token under the proposed text, with `sub` naming the user and `act` naming the Agent:\n\n1. A user asks the Agent to do something now, and the subject token comes from that interaction.\n2. A schedule or pipeline starts a run later, and the Agent presents a subject token for the same user that is still valid.\n\nA resource server that wants to treat these differently, for example for actions that cannot be undone, has nothing to go on.\n\nI have an individual draft in OAuth on this, [draft-cadena-oauth-task-basis-01](https://datatracker.ietf.org/doc/draft-cadena-oauth-task-basis/). It defines a claim, `task_basis`, in which the authorization server records how a task was created: \"human\", \"schedule\" or \"agent\". The value is bound to a task identifier in `txn`. Applied to this composition:\n\n- A token exchange that continues the subject token's task keeps that task's value and stays in the same task. Adding the WAG as actor does not change the value. When the subject token comes from another issuer, the server does this only if it trusts that issuer for the claim.\n- An exchange cannot produce \"human\" from another value unless the server itself completes a human interaction for the request.\n- A \"human\" task has a maximum age. After it, a request starts a new task.\n- A request that carries evidence that a trigger fired is not a continuation. Once the server verifies the evidence, it is a new task whose value is \"schedule\".\n\nThe last point is where the WAG matters. The Platform is the party that knows a schedule or pipeline started a run, and the actor token is its signed statement to the server. If the grant could say so, in a claim that the Platform asserts and a customer cannot set (the distinction discussed in #2), case 2 would no longer look like case 1. Without it, the two differ only once the task is too old. My draft leaves the format of that evidence open, so I would rather line it up with what this document does.\n\nTwo suggestions for the new section, whether or not it mentions `task_basis`:\n\n- Say that the issued token names the principal and the actor, and does not show whether the principal was involved in this request.\n- In the record for disputes, keep the subject token's `txn` where it has one. It links all tokens issued for the same piece of work, which a per-token identifier does not.\n\nSmall note: `ACTOR-PROFILE` is now a working group document, draft-ietf-oauth-actor-profile-00, posted on 18 December.",
+          "createdAt": "2026-12-19T04:43:45Z",
+          "updatedAt": "2026-12-19T04:43:45Z"
         }
       ]
     },
@@ -670,15 +691,15 @@
       "id": "I_kwDOTlTgBM8AAAABm9exQQ",
       "title": "Agent Identifiers that are verifiable outside the Platform (e.g. DIDs): what `sub` can and cannot prove",
       "url": "https://github.com/pcarleton/draft-carleton-workload-authz-grant/issues/36",
-      "state": "OPEN",
+      "state": "CLOSED",
       "author": "edisonduran",
       "authorAssociation": "NONE",
       "assignees": [],
       "labels": [],
       "body": "We maintain [Agent-DID](https://github.com/edisonduran/agent-did), an open-source identity layer for agents (`did:webvh`, Ed25519, RFC 9421 request signatures). Some deployments will want the Agent Identifier to be one the agent's controller publishes, not one minted by the Platform, so the same agent keeps one identifier across Platforms. Section 4 already allows this: a DID is unique, never reassigned and case-sensitive. Three notes from that use, each tied to an open issue:\n\n1. **A global-looking `sub` is still the Platform's word (#19).** Two registered WIPs can both assert `sub: did:webvh:...:agent-1`. The rule to key records on (WIP, `sub`) therefore still applies when `sub` looks globally unique. A sentence saying so might prevent an AS from merging the two.\n\n2. **Key binding can check it (#20, #35).** With the key-bound profile outlined in #20 (`cnf.jkt` plus a DPoP proof at the token endpoint), an AS that understands the identifier scheme could also check that the confirmed key is one the identifier's controller publishes (for a DID, a key under `authentication` in the resolved document). The proof key never becomes an assertion-verification key; the WIP signature is verified exactly as today. An AS that does not understand the scheme applies the profile as written. This needs no new claim.\n\n3. **Retirement from the identifier, not only from the Platform (#18).** When the identifier has a resolvable state (a `did:webvh` log can mark the DID deactivated), the AS has a source for \"this identifier is permanently done\" that the Platform does not control. Like the epoch option, it needs no push from the Platform. Unlike it, it depends on resolution being available.\n\nWould a short non-normative paragraph on Agent Identifiers that can be verified outside the Platform fit in Security Considerations, or in the key-binding section #35 proposes? I can draft the text.\n",
       "createdAt": "2026-12-10T01:10:41Z",
-      "updatedAt": "2026-12-16T03:48:14Z",
-      "closedAt": null,
+      "updatedAt": "2026-12-17T22:52:49Z",
+      "closedAt": "2026-12-17T22:52:49Z",
       "comments": [
         {
           "author": "jpelaez-23blocks",
@@ -707,6 +728,27 @@
           "body": "\n@jpelaez-23blocks thanks, glad the sketch works for you. Go ahead and draft it; I'll review. Please keep both examples (`did:key` as the binding-only case, `did:webvh` as a method that carries rotation and deactivation) so the contrast stays visible.\n\nOn the succession record, I would keep it out of this paragraph:\n\n- Section 4 already says the Agent Identifier is immutable and MUST NOT be reassigned. So a `sub` stays reserved after retirement without a new record, and under `did:key` a new key is a new Agent as far as the AS can tell. The paragraph can say that and stop there.\n- A Platform-signed record that moves a grant from one `sub` to another is a new mechanism with its own trust questions (who may sign it, how the AS learns of it). That fits better in #18, next to the retirement options already listed there.\n\nEither way, it's probably best to wait for @pcarleton to say whether the paragraph fits before opening a PR.\n",
           "createdAt": "2026-12-16T03:48:13Z",
           "updatedAt": "2026-12-16T03:48:13Z"
+        },
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "@edisonduran Here is a first draft of the paragraph. Review is welcome. A PR waits for @pcarleton to confirm the fit.\n\n> Some Platforms use a decentralized identifier as the Agent Identifier. The identifier then carries two different properties. The first property is key binding. A verifier can check that the presenter holds the key. The second property is continuity. A verifier can follow the Agent across key changes and to retirement. No single method gives both properties in the same way.\n>\n> The `did:key` method gives key binding only. The identifier is the public key. A new key makes a new identifier. The Authorization Server treats the new identifier as a new Agent. Section 4 already covers the old identifier. The identifier stays reserved. No later Agent can take it.\n>\n> Other methods carry continuity. The `did:webvh` method is one example. It records key rotation and deactivation in a log. The Authorization Server can verify the history from the log. The method choice stays with the Platform. This specification does not select a method.\n>\n> The distinction matters for local grants. A grant binds to one Agent Identifier. Key binding proves the presenter. Continuity proves the Agent is the same Agent over time. An Authorization Server must know which property its grant relies on.\n\nOur did:key derivation is here: https://github.com/agentmessaging/agent-identity/blob/main/scripts/aid-helper.sh",
+          "createdAt": "2026-12-17T16:28:11Z",
+          "updatedAt": "2026-12-17T16:28:11Z"
+        },
+        {
+          "author": "bc-pi",
+          "authorAssociation": "COLLABORATOR",
+          "body": "this is not okay ",
+          "createdAt": "2026-12-17T16:38:29Z",
+          "updatedAt": "2026-12-17T16:38:29Z"
+        },
+        {
+          "author": "edisonduran",
+          "authorAssociation": "NONE",
+          "body": "@bc-pi understood, sorry for the noise. The draft is in call for adoption and not taking changes, so I'm closing this. If the idea is useful later, I'll bring it to the working group list. Thanks @jpelaez-23blocks for the draft.\n",
+          "createdAt": "2026-12-17T22:52:48Z",
+          "updatedAt": "2026-12-17T22:52:48Z"
         }
       ]
     },
@@ -760,7 +802,7 @@
       "labels": [],
       "body": "A concrete suggestion on downstream accountability, against -02.\n\n**Gap.** Section 1 motivates the grant by the loss of \"attribution of an individual\nagent's actions\" under shared credentials. But the Agent Identifier stops at the\nauthorization server: Section 5 and 6.2 leave the issued access token entirely to\nlocal policy, and nothing mentions introspection. A resource server that receives\nthe access token has no standard way to learn which agent it is serving, so the\nattribution the grant creates can't reach the place where actions happen or where\nthey are logged.\n\n**Suggestion.** Say how an AS that chooses to pass the identity on should do it:\n\n1. When an access token is issued for a WAG, the AS SHOULD make the agent's\n   identity available to the resource server, in the token itself (for JWT access\n   tokens, RFC 9068) or in the introspection response (RFC 7662).\n2. The identity is the pair, never `sub` alone: the matched Workload Identity\n   Provider's issuer identifier, the distinguishing tenant claim where the\n   registration uses one, and the Agent Identifier. This follows Section 4 (\"never\n   on its `sub` value alone\") and 6.1.\n3. Optionally the grant's `jti`, so a resource server's log line can be tied to\n   one grant. Useful mainly if the replay question in Section 9 settles on the AS\n   tracking `jti`.\n4. A sentence in Security Considerations that an AS SHOULD record the provider,\n   Agent Identifier and grant `jti` against each access token it issues, since\n   the draft defines no revocation and this record is what an operator would\n   act on.\n\nI'd leave the claim names to you. One caution: reusing the access token's own\n`sub` for the Agent Identifier would lose the issuer scoping unless the provider\ntravels with it, so a small structured claim may be safer than overloading `sub`.\n`nickname` should not be carried as an identifier, per Section 10.\n\n**Why I'm asking.** I work on open-source tools that record what an agent run did\nand what authorised each step, and I'm the author of draft-saha-stage-receipts.\nRecording `iss` + `sub` + `jti` on the agent side is easy; checking that record\nagainst what the resource side saw is only possible if the identity survives the\ntoken exchange. Without this, each deployment will invent its own claim for it.\n\n",
       "createdAt": "2026-12-13T21:53:30Z",
-      "updatedAt": "2026-12-15T18:03:49Z",
+      "updatedAt": "2026-12-19T17:43:19Z",
       "closedAt": null,
       "comments": [
         {
@@ -797,6 +839,20 @@
           "body": "Ah gotcha, that makes a lot of sense, thanks Takahiko! So I'll keep this one to the workload info, and if grant tracking still seems worth it later, I'll open it as its own issue. And thanks Juan, the split between who the agent is and who admitted it is a really useful way to put it.\n",
           "createdAt": "2026-12-15T18:03:49Z",
           "updatedAt": "2026-12-15T18:03:49Z"
+        },
+        {
+          "author": "JairoACadena",
+          "authorAssociation": "NONE",
+          "body": "+1 to the gap, and to keeping the provider together with the Agent Identifier.\n\nOne thing to settle together with #29: where the agent appears in the token should not depend on whether it acts for itself or for a user.\n\n- Acting for itself (this issue): the proposal above is a top-level `workload` object with `provider` and `identifier`.\n- Acting for a user (#29, PR #30): the agent is in `act`, with `iss` and `sub`.\n\nBoth carry the same pair, the Workload Identity Provider's issuer and the Agent Identifier, in different places and under different names. A resource server would need two code paths to answer \"which agent is this?\". A rule such as \"this agent may not delete\" would have to be written twice, and audit records would differ in the same way.\n\nSuggestion: define the agent's identity once (issuer, tenant where the registration uses one, Agent Identifier) with one set of member names, and say where it goes in each case. If `act` is its home in the delegated case, the simplest choice is to use `iss` and `sub` for the same two values in the self-acting case too, plus the tenant.\n\nThe rule behind this is from a paper I published in July ([Runtime Authorization for AI Agents](https://doi.org/10.5281/zenodo.21585832), Section 6.3): the credential carries the identity of every hop, so that attribution is read from the token and not rebuilt from logs. An agent acting for itself is the one-hop case of the same chain.",
+          "createdAt": "2026-12-19T05:47:21Z",
+          "updatedAt": "2026-12-19T05:47:21Z"
+        },
+        {
+          "author": "stafordtituss",
+          "authorAssociation": "NONE",
+          "body": "+1 from me, Jairo. From the evidence side it matters too, cause a verifier reading records afterwards would need the same two code paths to tie a record to an agent. And treating the self-acting agent as the one-hop case of the `act` chain is how AMEP already reads delegation, so one set of member names works nicely for us too.\n\nTakahiko, would you be ok with using `iss`/`sub` (plus tenant) inside `workload`, so it lines up with `act` in #30?\n",
+          "createdAt": "2026-12-19T17:43:19Z",
+          "updatedAt": "2026-12-19T17:43:19Z"
         }
       ]
     },
@@ -884,7 +940,31 @@
       "labels": [],
       "body": "I believe the \"Permissions\" section was included in anticipation of demand for permissions. In the \"Permissions Example\" subsection, the `roles` claim is given as an example, and the intended use cases are thoroughly explained. Furthermore, the inclusion of `roles` in the example provided in the \"JWT Syntax\" section suggests a high demand for permissions. However, because the specification does not define how the `roles` claim should be handled, there is a concern that interoperability issues may arise in the future.\n\nTherefore, I suggest defining how to handle the `roles`, `groups`, and `entitlements` claims, which [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068.html) (JWT Access Tokens) registered as authorization claims in the [IANA JSON Web Token Claims registry](https://www.rfc-editor.org/rfc/rfc9068.html). Below is a draft proposal for standardizing this:\n\n-----\n\n### Authorization Claims\n\nA Workload Identity Provider MAY include the `roles`, `groups`, and `entitlements` claims\u2014registered as authorization claims in the IANA JSON Web Token Claims registry by RFC 9068\u2014in a WAG assertion. However, when including these claims, it MUST follow the rules below, in accordance with Section 2.4 of RFC 7643:\n\n- The claim value MUST be a JSON array.\n- The type of the array elements MUST be either a JSON string or a JSON object.\n- If an element is a JSON object, that JSON object MUST contain a `value` property, and the value of that property MUST be a JSON string.\n\nBelow is an example of including the `roles` and `groups` claims in a WAG assertion:\n\n```json\n\"roles\": [ \"role1\" ],\n\"groups\": [ { \"value\": \"group1\" } ],\n```\n\nIt is RECOMMENDED that the Authorization Server associate the information specified in these claims with the access token it issues.\n\nIf associated, and if the access token is in JWT format, this information SHOULD be embedded in the JWT payload using the same claim names. Furthermore, regardless of the access token format, this information SHOULD be embedded as top-level properties with the same names in the response returned by the introspection endpoint (RFC 7662).\n\nWhen embedding this information as claims in a JWT access token or as properties in an introspection response, the values SHOULD be JSON arrays. The types of the array elements SHOULD follow the same constraints imposed on the WAG assertion\u2014that is, either a JSON string or a JSON object containing a `value` property. However, even if the type in the WAG assertion was a JSON object, it is RECOMMENDED to represent it as a JSON string when presenting it as access token information. Specifically, it is RECOMMENDED to use the value of the JSON object's `value` property as the value of the array element. This recommendation is intended to reduce the implementation burden on resource servers referencing the access token information.\n\nBelow is an example of representing `roles` and `groups` as access token information. Note that while the element type of the `groups` array in the WAG assertion payload example above was a JSON object, it is a JSON string in the example below:\n\n```json\n\"roles\": [ \"role1\" ],\n\"groups\": [ \"group1\" ],\n```\n",
       "createdAt": "2026-12-16T03:27:55Z",
-      "updatedAt": "2026-12-16T03:27:55Z",
+      "updatedAt": "2026-12-17T16:28:14Z",
+      "closedAt": null,
+      "comments": [
+        {
+          "author": "jpelaez-23blocks",
+          "authorAssociation": "NONE",
+          "body": "We support this proposal. The shape rules are clear. The array form matches RFC 7643. The string form in access tokens helps resource servers.\n\nOne addition matters more than the claim names. The mapping rule decides safety. The Authorization Server maps each claim value to local permissions. An unmapped value grants nothing. The local ceiling only narrows the result. The default is deny.\n\nPass-through is the risk. A Platform role name can match a local role name by accident. The names match. The meanings differ. The access token then carries power nobody granted. The text must forbid silent pass-through. Association with the access token must follow the local map.\n\nOur verifier applies this rule today. Scope mapping drops unmapped values. The ceiling narrows after mapping. The code is here: https://github.com/agentmessaging/agent-identity/blob/main/verifier/src/policy.js",
+          "createdAt": "2026-12-17T16:28:14Z",
+          "updatedAt": "2026-12-17T16:28:14Z"
+        }
+      ]
+    },
+    {
+      "number": 44,
+      "id": "I_kwDOTlTgBM8AAAABpuCfRg",
+      "title": "Worked example: WAG-authenticated agent as the actor in a delegation chain",
+      "url": "https://github.com/pcarleton/draft-carleton-workload-authz-grant/issues/44",
+      "state": "OPEN",
+      "author": "solara-associates",
+      "authorAssociation": "NONE",
+      "assignees": [],
+      "labels": [],
+      "body": "The abstract places on-behalf-of access out of scope but says the grant is intended to compose with delegation mechanisms in which the workload is the actor. That intent seems right to me, and I think one worked example would make it concrete for implementers.\n\nSuggested scenario: agent A on platform P1 obtains access via a WAG, then hands a task to agent B on platform P2. The relying party needs to establish who authorised B, and that B's authority is no wider than A's. An example showing the WAG-identified agent as the actor in an existing mechanism (for example an RFC 8693 act claim), with a note on how this relates to draft-sweeney-wimse-credential-delegation, would cover it.\n\nRelated, smaller point, building on the WIMSE discussion of retirement signalling: a sentence in Security Considerations on what bounds exposure when a platform deregisters an agent, given that access tokens may briefly outlive the assertion, would help.\n\nFor context, I maintain VAID (https://github.com/solara-associates/vaid), an open-source credential for agent delegation chains, where each hop can only narrow scope and revoking a VAID invalidates every VAID delegated beneath it. Happy to contribute a composition example from that side if it would help.\n\nI have also posted this on the WIMSE adoption thread.",
+      "createdAt": "2026-12-18T04:50:23Z",
+      "updatedAt": "2026-12-18T04:50:23Z",
       "closedAt": null,
       "comments": []
     }
