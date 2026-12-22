@@ -1,6 +1,6 @@
 {
   "magic": "E!vIA5L86J2I",
-  "timestamp": "2026-12-20T04:09:12.427301+00:00",
+  "timestamp": "2026-12-22T05:57:19.568263+00:00",
   "repo": "pcarleton/draft-carleton-workload-authz-grant",
   "labels": [
     {
@@ -322,7 +322,7 @@
       "labels": [],
       "body": "AS's accept an Agent on its first assertion, this leaves a question of: who in the authorization server's organization answers for an Agent, and how is that established without an administrator?\n\nThe point of the Agent acting as itself is that access survives org changes (the person who set it up leaves, nothing breaks). Tying it to one person brings that fragility back; not tying it to anyone leaves the resource side with a potential gap in terms of audit and compliance.\n\nSome options to consider, although not clear they need to be specified in this document:\n1. Implicit from a Platform claim (e.g. team \u2192 that team's responsible person).\n2. Adoption on first use by any user. No access until a user takes it on. One extra interaction, still self-service; still has the hand-off problem when that user changes teams or leaves.\n3. An owner claim from the Platform. Simple on the wire, but the value is from the Platform's domain and the authorization server likely can't map it to one of its users.\n\nDoes the document need more than the open issue here, and if so, mechanism (2/3) or guidance (1)?",
       "createdAt": "2026-09-11T10:56:06Z",
-      "updatedAt": "2026-12-17T16:28:13Z",
+      "updatedAt": "2026-12-21T01:30:52Z",
       "closedAt": null,
       "comments": [
         {
@@ -436,6 +436,13 @@
           "body": "@maxchop You are right. The hash alone does not prove sponsor agreement. The Authorization Server writes the record. The same server computes the hash. The pair proves only internal consistency.\n\nThe sponsor must sign the hash. Your WebAuthn shape works. The hash is the challenge. The assertion is the proof. A third party checks the assertion against the sponsor key. The check needs no trust in the server.\n\nOne rule must come first. The record must name the sponsor key. Key identity is the hard part. The signature is the easy part.\n\nOur proposal is now two parts. The audit entry carries the grant hash. The admission record carries the sponsor signature over that hash. The guidance sentence can state both parts. The record must let a third party verify which terms the sponsor approved.\n\nThe grant hash code is here: https://github.com/agentmessaging/agent-identity/blob/main/verifier/src/policy.js",
           "createdAt": "2026-12-17T16:28:13Z",
           "updatedAt": "2026-12-17T16:28:13Z"
+        },
+        {
+          "author": "minitru",
+          "authorAssociation": "NONE",
+          "body": "An implementation note from the receiving side. I build xChk, a registry where an agent's identifier belongs to a named person who answers for it. Our token endpoint now accepts WAGs from one platform, and only for an agent that one of our account holders registered beforehand, so this is option 2 from the issue (no access until someone takes the agent on). Our own reading; nobody else has reviewed it.\n\n**Option 2 on a server shared by unrelated account holders**\n\n\"Adoption on first use by any user\" has a hole when the authorization server is one server for many account holders who do not know each other (a registry, a marketplace, most self-serve SaaS). We had it:\n\n1. Account holder A registers an agent's `iss` and `sub`. Nothing shows A has anything to do with that agent. The values are not secret.\n2. B, whose agent it really is, comes to register the same values and is refused, because an assertion may match at most one registration.\n3. B's agent presents its grant, matches A's registration, and is admitted into A's account. What it does is recorded against A.\n\nNobody steals anything, but the real owner is locked out and the accountability record names the wrong person. That is the opposite of what this issue wants.\n\nWhat closed it for us was already in the documents: `aud_tenant` (ID-JAG, Section 3.1). We give each account an identifier, the agent's operator sets it on the credential at the platform, and the platform signs it into the grant. We match `iss` + `sub` + `aud_tenant`, and refuse a grant without it. So two parties say yes: the account holder by registering the agent, and whoever controls the agent by naming that account. A registration on any other account never matches, and the same agent can be registered on more than one account.\n\nSuggested guidance: where an authorization server serves account holders who are not one organization, it should be able to tell from the assertion which account the grant is for (`aud` under a per-account issuer, or `aud_tenant`), and should not tie an Agent to an account on an account holder's registration alone. The Multi-Tenancy section says of `aud_tenant` that \"this document does not require it\"; for this kind of server I think it has to be one or the other.\n",
+          "createdAt": "2026-12-21T01:30:51Z",
+          "updatedAt": "2026-12-21T01:30:51Z"
         }
       ]
     },
@@ -764,7 +771,7 @@
       "labels": [],
       "body": "> Assertions SHOULD be short-lived. The Authorization Server MUST NOT issue refresh tokens for this grant and SHOULD NOT issue access tokens that outlive the assertion by a significant period ([[RFC7521](https://pcarleton.github.io/draft-carleton-workload-authz-grant/draft-carleton-workload-authz-grant.html#RFC7521)], [Section 4.1](https://rfc-editor.org/rfc/rfc7521#section-4.1)).\n\nThis is a bit of a problem because it implies that access tokens should be nearly the same lifetime as the assertion. Claude issues 45-second assertions, which is fine, but then it sounds like the access tokens should last about that long as well. In practice nobody is going to issue a 60-second access token, and I don't think that's what we meant here either. \n\nIt would be helpful to add guidance on these lifetimes, and clarify the relationship between the assertion lifetime and access token lifetime.\n",
       "createdAt": "2026-12-11T22:07:07Z",
-      "updatedAt": "2026-12-15T14:40:23Z",
+      "updatedAt": "2026-12-21T14:57:36Z",
       "closedAt": null,
       "comments": [
         {
@@ -787,6 +794,13 @@
           "body": "Our design sets lifetimes from the revocation machinery. Implementation of the owner split is still pending. Person-owned agents have a maximum lifetime of 15 minutes. They have no refresh token.\n\nAudience is mandatory for those agents. Tenant-owned agents have a maximum lifetime of one hour. Introspection covers sensitive permissions for those agents. The residual window has two parts.\n\nThe first part is the remaining assertion lifetime. The second part is the access token lifetime. The window starts when the provider stops signing. A retirement signal can make the window shorter.\n\nIntrospection can also make it shorter. A 45 second access token is not practical for most services. Implementers will ignore that guidance. Ignored guidance has no value.\n\nThe draft must state the residual window. It must not mandate equal lifetimes. The lifetime rules are in our owner design. https://github.com/agentmessaging/agent-identity/blob/main/backlog/F016-agent-owner.md\n",
           "createdAt": "2026-12-15T14:40:23Z",
           "updatedAt": "2026-12-15T14:40:23Z"
+        },
+        {
+          "author": "jhrozek",
+          "authorAssociation": "NONE",
+          "body": "Except for a general +1 to what @frmoretto, I wonder if documenting a footgun we ran into in toolhive's AS would help others who might run into something similar: code-wise we bolted WAG redeeming to existing code that was also shared by RFC 7523 JWT bearer, ID-JAG and now also WAG. \n\nThe shared code was capping issued access tokens at the assertion's `exp`, in line with the current \u00a75 / RFC 7521 \u00a74.1 `SHOULD NOT`. When we tested against Claude Managed agents, a pause between tool calls an caused a `401`, a fresh WAG, and another token-endpoint redemption. \n\nOut first naive patch ignored the `exp` of the WAG, which would have, becuase there's no pre-registered client to attach a shorter lifetime to, fallen back to a server wide default (1h in our case). In pseudocode what we originally had in the AS was:\n  ```python\n    if assertion_exp <= now:\n        reject(\"expired\")\n\n    base = client_lifespan or server_access_token_lifespan  # 1h default (up to 24h) for WAG\n\n    # Pre-patch (clamped to assertion exp -> <=45s token for Claude Managed Agents):\n    exp = min(now + base, assertion_exp)\n```\nthe native caught-in-review patch tried to do:\n```\n    exp = now + base if is_wag else min(now + base, assertion_exp)\n```\n\nand we we ended up shipping was along the lines of:\n```\n    exp = min(now + base, now + wag_cap) if is_wag else min(now + base, assertion_exp)\n```\n\nI wonder if a short note for implementers to avoid them (or their coding agents) to shoot themselves in the foot like:\n\n> Where an Authorization Server also serves other grants, it SHOULD bound access token lifetimes for this grant independently of its server-wide default, rather than inheriting a longer default when no per-client lifetime applies.\n\nmight be helpful?",
+          "createdAt": "2026-12-21T14:57:36Z",
+          "updatedAt": "2026-12-21T14:57:36Z"
         }
       ]
     },
@@ -802,7 +816,7 @@
       "labels": [],
       "body": "A concrete suggestion on downstream accountability, against -02.\n\n**Gap.** Section 1 motivates the grant by the loss of \"attribution of an individual\nagent's actions\" under shared credentials. But the Agent Identifier stops at the\nauthorization server: Section 5 and 6.2 leave the issued access token entirely to\nlocal policy, and nothing mentions introspection. A resource server that receives\nthe access token has no standard way to learn which agent it is serving, so the\nattribution the grant creates can't reach the place where actions happen or where\nthey are logged.\n\n**Suggestion.** Say how an AS that chooses to pass the identity on should do it:\n\n1. When an access token is issued for a WAG, the AS SHOULD make the agent's\n   identity available to the resource server, in the token itself (for JWT access\n   tokens, RFC 9068) or in the introspection response (RFC 7662).\n2. The identity is the pair, never `sub` alone: the matched Workload Identity\n   Provider's issuer identifier, the distinguishing tenant claim where the\n   registration uses one, and the Agent Identifier. This follows Section 4 (\"never\n   on its `sub` value alone\") and 6.1.\n3. Optionally the grant's `jti`, so a resource server's log line can be tied to\n   one grant. Useful mainly if the replay question in Section 9 settles on the AS\n   tracking `jti`.\n4. A sentence in Security Considerations that an AS SHOULD record the provider,\n   Agent Identifier and grant `jti` against each access token it issues, since\n   the draft defines no revocation and this record is what an operator would\n   act on.\n\nI'd leave the claim names to you. One caution: reusing the access token's own\n`sub` for the Agent Identifier would lose the issuer scoping unless the provider\ntravels with it, so a small structured claim may be safer than overloading `sub`.\n`nickname` should not be carried as an identifier, per Section 10.\n\n**Why I'm asking.** I work on open-source tools that record what an agent run did\nand what authorised each step, and I'm the author of draft-saha-stage-receipts.\nRecording `iss` + `sub` + `jti` on the agent side is easy; checking that record\nagainst what the resource side saw is only possible if the identity survives the\ntoken exchange. Without this, each deployment will invent its own claim for it.\n\n",
       "createdAt": "2026-12-13T21:53:30Z",
-      "updatedAt": "2026-12-19T17:43:19Z",
+      "updatedAt": "2026-12-20T17:49:54Z",
       "closedAt": null,
       "comments": [
         {
@@ -853,6 +867,48 @@
           "body": "+1 from me, Jairo. From the evidence side it matters too, cause a verifier reading records afterwards would need the same two code paths to tie a record to an agent. And treating the self-acting agent as the one-hop case of the `act` chain is how AMEP already reads delegation, so one set of member names works nicely for us too.\n\nTakahiko, would you be ok with using `iss`/`sub` (plus tenant) inside `workload`, so it lines up with `act` in #30?\n",
           "createdAt": "2026-12-19T17:43:19Z",
           "updatedAt": "2026-12-19T17:43:19Z"
+        },
+        {
+          "author": "TakahikoKawasaki",
+          "authorAssociation": "NONE",
+          "body": "Hmm. There are many specifications to reference, so I can't tell whether it's good or bad at this point. Depending on the context, an AI agent -- or in fact, any entity -- can become `iss`, `sub`, or `aud`. In the context of OAuth, for a client assertion or a request object, `iss` is the OAuth client and `aud` is the authorization server. On the other hand, in a JARM response, `iss` is the authorization server and `aud` is the OAuth client. For a JWT access token, `iss` is the authorization server and `aud` is the resource server (or a resource on it). As for `sub`, it can be the user, the client ID depending on the implementation, or not set at all.\n\nIn my blog post titled \"[JWTs in OAuth and OpenID Connect,](https://medium.com/@darutk/jwts-in-oauth-oidc-19c8029551d5)\" I introduced a wide variety of JWTs. While I covered 17 of them in that article, there are still others I didn't mention, such as the Backchannel Logout Token.\n\nFrom my experience implementing these, I know that `iss`, `sub`, and `aud` immediately lose their informational value once the context of \"where the JWT is flowing from and to\" is lost. Therefore, I don't think using `iss`, `sub`, or `aud` is a very good way to stably represent an identifier (as opposed to within an ephemeral JWT).\n\nThe above is an intuition born from over 30 years of experience as a professional programmer and over 12 years of implementing OAuth / OpenID Connect specifications. However, since I haven't been able to keep up with all the recent discussions around AI Agent-related specifications, my intuition could be wrong. I might not be understanding it correctly, but if the proposal is about changing `workload.provider` to `workload.iss` and `workload.identifier` to `workload.sub`, that would make sense to some extent.\n\nPersonally, I prefer claim names whose **meanings remain clear regardless of where they appear**, like `client_id`. For example, something like `workload_id`.",
+          "createdAt": "2026-12-20T08:11:03Z",
+          "updatedAt": "2026-12-20T08:11:03Z"
+        },
+        {
+          "author": "arndt-s",
+          "authorAssociation": "CONTRIBUTOR",
+          "body": "Skimming through, I think all of this is an implementation detail and not in scope of the spec. How an AS issues access tokens, if those are JWTs or something else and how state travels domain-internally is something WAG should not be opinionated about.",
+          "createdAt": "2026-12-20T13:59:47Z",
+          "updatedAt": "2026-12-20T13:59:47Z"
+        },
+        {
+          "author": "stafordtituss",
+          "authorAssociation": "NONE",
+          "body": "Yeah, that's fair, both of you. Takahiko, the point that `iss`/`sub` lose their meaning once you lose where the JWT is flowing makes sense, so I'd drop my `iss`/`sub` idea. And Arndt, if what's in the access token is out of scope for WAG, then I think this is better as a non-normative note than as spec text.\n\n@shamiksaharcciit-oss, would you be ok narrowing the issue to that?\n",
+          "createdAt": "2026-12-20T16:07:22Z",
+          "updatedAt": "2026-12-20T16:07:22Z"
+        },
+        {
+          "author": "shamiksaharcciit-oss",
+          "authorAssociation": "NONE",
+          "body": "@stafordtituss , yes, I'm fine narrowing this to a non-normative note. Thanks, all; the thread separated the pieces well.\n\nThe one point I'd ask the note to keep is the part that is about WAG's own identity model rather than about access tokens: if an AS passes the agent's identity on to a resource server, by whatever means, it passes the Workload Identity Provider's issuer, the tenant claim value where the registration uses one, and the Agent Identifier together, never the Agent Identifier alone. That is Section 4 and 6.1 applied one step further on. And nickname is not carried as an identifier (Section 10).\n\nPossible text:\n\n\"This document does not define how an authorization server conveys an agent's identity to a resource server; the format of access tokens and the content of introspection responses are matters of local policy. An authorization server that does convey it is advised to convey the Workload Identity Provider's issuer identifier, the value of the distinguishing tenant claim where the registration uses one, and the Agent Identifier together, because an Agent Identifier is unique only within its provider (Section 4). The nickname is not an identifier (Section 10) and is not suitable for this purpose.\"\n\nOn the rest, I agree it belongs elsewhere:\n- Claim names and placement: Takahiko's workload object, with member names that keep their meaning wherever they appear, reads right to me. Jairo's point that an agent should be named the same way whether it acts for itself or for a user seems best settled with #29 and #30.\n- Grant tracking (jti): a separate concern, as agreed above. I'll drop my Security Considerations suggestion from this issue.\n\n",
+          "createdAt": "2026-12-20T17:19:06Z",
+          "updatedAt": "2026-12-20T17:19:06Z"
+        },
+        {
+          "author": "stafordtituss",
+          "authorAssociation": "NONE",
+          "body": "+1, that text reads right to me, Shamik, and I think keeping the triple together is exactly the part that matters. From the evidence side too, a record that names only the Agent Identifier can't be tied to one agent later, cause the identifier is only unique within its provider.\n\nShall I open a PR with your text as a non-normative note, credited to you, or would you rather open it yourself?\n",
+          "createdAt": "2026-12-20T17:37:59Z",
+          "updatedAt": "2026-12-20T17:37:59Z"
+        },
+        {
+          "author": "shamiksaharcciit-oss",
+          "authorAssociation": "NONE",
+          "body": "Thanks, glad it reads right. I'll open the PR myself, since it's a small one, and link it here. Review and wording suggestions are very welcome.\n\nOne question for the authors before I do: would you prefer the note in Section 5/6.2, where the issued access token is left to local policy, or in Security Considerations? I'd lean to the first, since that's where a reader would look for it.",
+          "createdAt": "2026-12-20T17:49:54Z",
+          "updatedAt": "2026-12-20T17:49:54Z"
         }
       ]
     },
@@ -940,7 +996,7 @@
       "labels": [],
       "body": "I believe the \"Permissions\" section was included in anticipation of demand for permissions. In the \"Permissions Example\" subsection, the `roles` claim is given as an example, and the intended use cases are thoroughly explained. Furthermore, the inclusion of `roles` in the example provided in the \"JWT Syntax\" section suggests a high demand for permissions. However, because the specification does not define how the `roles` claim should be handled, there is a concern that interoperability issues may arise in the future.\n\nTherefore, I suggest defining how to handle the `roles`, `groups`, and `entitlements` claims, which [RFC 9068](https://www.rfc-editor.org/rfc/rfc9068.html) (JWT Access Tokens) registered as authorization claims in the [IANA JSON Web Token Claims registry](https://www.rfc-editor.org/rfc/rfc9068.html). Below is a draft proposal for standardizing this:\n\n-----\n\n### Authorization Claims\n\nA Workload Identity Provider MAY include the `roles`, `groups`, and `entitlements` claims\u2014registered as authorization claims in the IANA JSON Web Token Claims registry by RFC 9068\u2014in a WAG assertion. However, when including these claims, it MUST follow the rules below, in accordance with Section 2.4 of RFC 7643:\n\n- The claim value MUST be a JSON array.\n- The type of the array elements MUST be either a JSON string or a JSON object.\n- If an element is a JSON object, that JSON object MUST contain a `value` property, and the value of that property MUST be a JSON string.\n\nBelow is an example of including the `roles` and `groups` claims in a WAG assertion:\n\n```json\n\"roles\": [ \"role1\" ],\n\"groups\": [ { \"value\": \"group1\" } ],\n```\n\nIt is RECOMMENDED that the Authorization Server associate the information specified in these claims with the access token it issues.\n\nIf associated, and if the access token is in JWT format, this information SHOULD be embedded in the JWT payload using the same claim names. Furthermore, regardless of the access token format, this information SHOULD be embedded as top-level properties with the same names in the response returned by the introspection endpoint (RFC 7662).\n\nWhen embedding this information as claims in a JWT access token or as properties in an introspection response, the values SHOULD be JSON arrays. The types of the array elements SHOULD follow the same constraints imposed on the WAG assertion\u2014that is, either a JSON string or a JSON object containing a `value` property. However, even if the type in the WAG assertion was a JSON object, it is RECOMMENDED to represent it as a JSON string when presenting it as access token information. Specifically, it is RECOMMENDED to use the value of the JSON object's `value` property as the value of the array element. This recommendation is intended to reduce the implementation burden on resource servers referencing the access token information.\n\nBelow is an example of representing `roles` and `groups` as access token information. Note that while the element type of the `groups` array in the WAG assertion payload example above was a JSON object, it is a JSON string in the example below:\n\n```json\n\"roles\": [ \"role1\" ],\n\"groups\": [ \"group1\" ],\n```\n",
       "createdAt": "2026-12-16T03:27:55Z",
-      "updatedAt": "2026-12-17T16:28:14Z",
+      "updatedAt": "2026-12-21T21:40:14Z",
       "closedAt": null,
       "comments": [
         {
@@ -949,6 +1005,20 @@
           "body": "We support this proposal. The shape rules are clear. The array form matches RFC 7643. The string form in access tokens helps resource servers.\n\nOne addition matters more than the claim names. The mapping rule decides safety. The Authorization Server maps each claim value to local permissions. An unmapped value grants nothing. The local ceiling only narrows the result. The default is deny.\n\nPass-through is the risk. A Platform role name can match a local role name by accident. The names match. The meanings differ. The access token then carries power nobody granted. The text must forbid silent pass-through. Association with the access token must follow the local map.\n\nOur verifier applies this rule today. Scope mapping drops unmapped values. The ceiling narrows after mapping. The code is here: https://github.com/agentmessaging/agent-identity/blob/main/verifier/src/policy.js",
           "createdAt": "2026-12-17T16:28:14Z",
           "updatedAt": "2026-12-17T16:28:14Z"
+        },
+        {
+          "author": "jhrozek",
+          "authorAssociation": "NONE",
+          "body": "Speaking from the experience of implementing WAG, I'd respectfully push back on this part:\n> It is RECOMMENDED that the Authorization Server associate the information specified in these claims with the access token it issues.\n\nOur AS serves human and agent users alike and tokens issues by it have their `iss` set to the AS's issuer string regardless of who signed. At the same time, the resource servers often have authorization policies that permit or deny access based on group claims - if the WAG was then consumed by the AS and an AS access token was re-issued, we'd lose the provenance of who the client actually was, which might turn the flow into a sort of a confused deputy problem.\n\nWhat we ended up doing instead was to map verified WAG (WIP) claims into AS's own scopes per the AS policy and strip (or rather don't include) the WIP claims from the issued access token.",
+          "createdAt": "2026-12-21T18:48:29Z",
+          "updatedAt": "2026-12-21T18:48:29Z"
+        },
+        {
+          "author": "TakahikoKawasaki",
+          "authorAssociation": "NONE",
+          "body": "I understand your concern, but as I understand it, the WAG specification itself is fundamentally predicated on placing complete trust in the Agent Platform / Workload Identity Provider, serving as a quick way to obtain an access token without involving any users or OAuth clients at all. By design, access tokens issued via WAG are not bound to any user or OAuth client, so the specification simply doesn't concern itself with their provenance from the outset.\n\nBecause the specification wouldn't even work without full trust in the Workload Identity Provider, the underlying idea is that it's natural to map the `scope`, `roles`, `groups`, and `entitlements` contained in the WAG assertion directly onto those of the issued access token. That's why I went with RECOMMENDED, though I think MAY would also be fine.",
+          "createdAt": "2026-12-21T21:40:13Z",
+          "updatedAt": "2026-12-21T21:40:13Z"
         }
       ]
     },
