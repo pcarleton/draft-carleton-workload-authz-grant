@@ -239,6 +239,8 @@ During Workload Identity Provider registration, the Authorization Server sets lo
 
 The specific claims a Workload Identity Provider provides, and what permissions an Authorization Server decides to grant are outside the scope of this document.
 
+This document does not define how an Authorization Server conveys an Agent's identity to a Resource Server; the format of access tokens and the content of introspection responses are matters of local policy.  An Authorization Server that does convey it is advised to convey the Workload Identity Provider's issuer identifier, the tenant claim value where the registration uses one ({{tenants}}), and the Agent Identifier together, because an Agent Identifier is unique only within its Workload Identity Provider ({{identity-model}}).  The nickname is not an identifier ({{security-considerations}}) and is not suitable for this purpose.
+
 ### Permissions Example {#permissions-example}
 
 This example is non-normative.  It illustrates one shape the permission decision can take.
